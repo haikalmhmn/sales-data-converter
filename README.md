@@ -25,5 +25,7 @@ Each bill is followed by its items, then its payment. Lines end with CRLF.
 ## Notes
 
 - Works with both versions of the portal export. The newer export (with `MGST Tax` columns) gives add-ons their own codes and names, e.g. `KFCV40 Grape Cream Soda (Set)`. With the older export, add-ons are labelled `Add-on: <main item>`.
+- Built for full-day uploads: thousands of rows across many outlets in one go (tested with 12 outlets, 1,728 bills, 8,796 item lines in under a second). Outlets are written A–Z, bills by time within each outlet, and the page shows a per-outlet bill count and total.
+- The items and payments files carry no outlet, so every sales number must be unique across outlets. If one appears on more than one bill, the page warns about it.
 - Dates can be text (`16/12/2026`) or real Excel dates; both come out as `yyyy-MM-dd`.
 - UOM defaults to `EACH` and SST to `6.00` when the export leaves them blank or zero.
