@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales data converter</title>
+<meta name="claude:search" content="A converter tool that turns the three portal Tally Flat File sales exports (bills, items, payments) into a single pipe-delimited SalesData file. Drop the files in, check the totals and warnings, and download or copy the converted file. Red, teal and cream panels with a large drop zone.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6efe2,#1a1413);--panel:light-dark(#fffaf2,#241c1a);--ink:light-dark(#201714,#f3e9dd);--mut:light-dark(#6c5d55,#b8a99d);--red:#d7262e;--teal:light-dark(#0e7479,#4fc3c8);--line:light-dark(#e3d6c3,#3a2e2a);--ok:light-dark(#0e7a3f,#5fd394);--warn:light-dark(#a8460c,#f3a36b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;margin:0}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 20px;border-radius:10px;border:2px solid transparent;cursor:pointer}
+button:focus-visible,label.drop:focus-within{outline:3px solid var(--teal);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--red);color:#fff;padding:32px 0 28px}
+header h1{font-size:clamp(32px,6vw,48px);font-weight:700}
+header p{margin:10px 0 0;max-width:62ch;opacity:.92}
+</style>
+<header><div class="wrap">
+  <h1>Sales data converter</h1>
+  <p>Turns the portal's three Tally Flat Files into one SalesData file (bills, items and payments in the pipe-delimited format). Everything runs in your browser — the files are never uploaded anywhere.</p>
+</div></header>
+
+<style>
+main{padding:28px 0 48px}
+label.drop{display:grid;place-items:center;text-align:center;gap:8px;min-height:220px;padding:28px;border:3px dashed var(--teal);border-radius:18px;background:var(--panel);cursor:pointer;transition:background .15s}
+label.drop.over{background:light-dark(#e3f4f4,#16302f)}
+label.drop strong{font-size:22px}
+label.drop span{color:var(--mut)}
+label.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:16px 0 0}
+.slot{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.slot b{display:block;font-size:14px}
+.slot small{display:block;color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+.slot.ok{border-color:var(--teal)}
+.slot.ok small{color:var(--teal)}
+</style>
+<main><div class="wrap">
+  <label class="drop" id="drop">
+    <strong>Drop the 3 Tally Flat Files here</strong>
+    <span>or click to choose them — .xlsx or .csv, all three at once. The tool works out which file is which.</span>
+    <input id="files" type="file" multiple accept=".xlsx,.xls,.csv">
+  </label>
+  <div class="slots" id="slots"></div>
+
+<style>
+#result{display:none;margin-top:28px}
+#result.show{display:block}
+.verdict{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-left:8px solid var(--ok);border-radius:14px;padding:20px 22px}
+.verdict.bad{border-left-color:var(--warn)}
+.verdict h2{font-size:clamp(22px,4vw,30px)}
+.verdict p{margin:4px 0 0;color:var(--mut)}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.primary{background:var(--teal);color:light-dark(#fff,#0b1d1e)}
+.secondary{background:transparent;border-color:var(--teal);color:var(--teal)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;margin:16px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat span{display:block;font-size:13px;color:var(--mut)}
+.stat b{font-size:20px;white-space:nowrap}
+#msg{min-height:1.5em;margin:10px 0 0;font-weight:600}
+#warns{background:light-dark(#fff1e6,#2e1d12);border:1px solid var(--warn);border-radius:12px;padding:12px 16px;margin:16px 0;display:none}
+#warns.show{display:block}
+#warns ul{margin:6px 0 0;padding-left:20px}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:13px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre}
+.note{color:var(--mut);font-size:14px;margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+</style>
+  <section id="result" aria-live="polite">
+    <div class="verdict" id="verdict">
+      <div><h2 id="vTitle"></h2><p id="vSub"></p></div>
+      <div class="actions">
+        <button class="primary" id="dl" type="button">Download file</button>
+        <button class="secondary" id="copy" type="button">Copy contents</button>
+      </div>
+    </div>
+    <p id="msg"></p>
+    <div class="stats" id="stats"></div>
+    <div id="warns"><b>Check these</b><ul id="wlist"></ul></div>
+    <details><summary>Preview the first 40 lines</summary><pre id="preview"></pre></details>
+  </section>
+
+  <p class="note">Add-on lines (sauces, drinks, flavours) are kept as separate lines labelled “Add-on: …” after the main item's name, because the portal export doesn't name them yet. Totals are not affected.</p>
+</div></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// Converts the three portal "Tally Flat File" exports into the pipe-delimited SalesData format.
+// Works in the browser (window.SalesConvert) and in Node (module.exports).
+(function (root) {
+  const HEADER = [
+    'Bill Level: outlet name|sales date (yyyt-MM-dd)|time (hh:mm:ss)|cashier|sales number|sales type|sub sales type|rounding amount|total amount',
+    'Detail Level: sales number|item code|item name|item category|item uom|unit price exclude tax|unit price include tax|sold quantity|discount amount|tax code|tax percentage|tax amount|item final amount',
+    'Payment Level: sales number|method|sub method|payment amount',
+    ''
+  ];
+  const SST_RATE = '6.00';
+  const KNOWN_SUB = ['GrabFood', 'ShopeeFood', 'FoodPanda', 'DuitNow QR'];
+
+  const str = v => (v === null || v === undefined) ? '' : String(v).trim();
+  const num = v => { const n = parseFloat(str(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
+  const m2 = v => { const r = Math.round((num(v) + Number.EPSILON) * 100) / 100; return (Object.is(r, -0) ? 0 : r).toFixed(2); };
+  const clean = v => str(v).replace(/[|\r\n]+/g, ' ');
+
+  // Find a column by trying several header names (case/space-insensitive).
+  function pick(row, names) {
+    const keys = Object.keys(row);
+    for (const n of names) {
+      const k = keys.find(k => k.replace(/\s+/g, ' ').trim().toLowerCase() === n.toLowerCase());
+      if (k !== undefined) return row[k];
+    }
+    return undefined;
+  }
+
+  function toIsoDate(v) {
+    if (v instanceof Date) {
+      const p = n => String(n).padStart(2, '0');
+      return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+    }
+    const s = str(v);
+    let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);          // dd/MM/yyyy
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);             // yyyy-MM-dd
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    return s;
+  }
+
+  function toTime(v) {
+    if (typeof v === 'number') {                                         // Excel time fraction
+      let secs = Math.round((v % 1) * 86400);
+      const p = n => String(n).padStart(2, '0');
+      return `${p(Math.floor(secs / 3600))}:${p(Math.floor(secs / 60) % 60)}:${p(secs % 60)}`;
+    }
+    const m = str(v).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    return m ? `${m[1].padStart(2, '0')}:${m[2]}:${m[3] || '00'}` : str(v);
+  }
+
+  function splitPayment(v) {
+    const s = str(v);
+    const m = s.match(/^(.*?)\(\s*(.*?)\s*\)\s*$/);
+    let method = m ? m[1].trim() : s, sub = m ? m[2] : '';
+    const known = KNOWN_SUB.find(k => k.toLowerCase() === sub.toLowerCase());
+    if (known) sub = known;
+    return { method: method || 'Other', sub };
+  }
+
+  // bills, items, payments: arrays of row objects keyed by the portal's column headers.
+  function convert(bills, items, payments) {
+    const warnings = [];
+    const B = bills.map((r, i) => ({
+      i,
+      store: clean(pick(r, ['Store', 'Outlet', 'Outlet Name'])),
+      date: toIsoDate(pick(r, ['Date', 'Sales Date'])),
+      time: toTime(pick(r, ['Time'])),
+      cashier: clean(pick(r, ['Cashier'])),
+      no: str(pick(r, ['Sales No', 'Sales Number'])),
+      type: clean(pick(r, ['Sales Type'])),
+      sub: clean(pick(r, ['Sub Sales Type'])),
+      rounding: num(pick(r, ['Rounding Amount'])),
+      total: num(pick(r, ['Total Amount in Sales', 'Total Amount']))
+    })).filter(b => b.no);
+
+    // Keep outlets in the order they first appear, bills by time within each outlet.
+    const storeOrder = [];
+    B.forEach(b => { if (!storeOrder.includes(b.store)) storeOrder.push(b.store); });
+    B.sort((a, b) => storeOrder.indexOf(a.store) - storeOrder.indexOf(b.store)
+      || (a.date + a.time).localeCompare(b.date + b.time) || a.i - b.i);
+
+    const itemsByNo = new Map(), paysByNo = new Map();
+    items.forEach(r => {
+      const no = str(pick(r, ['Sales No', 'Sales Number'])); if (!no) return;
+      if (!itemsByNo.has(no)) itemsByNo.set(no, []);
+      itemsByNo.get(no).push({
+        code: clean(pick(r, ['Item Code'])),
+        name: clean(pick(r, ['Item Name'])),
+        cat: clean(pick(r, ['Category', 'Item Category'])),
+        uom: clean(pick(r, ['Item Unit Of Measure', 'UOM'])),
+        ex: num(pick(r, ['Unit Sold Price ex. Tax', 'Unit Price Exclude Tax'])),
+        inc: num(pick(r, ['Unit Sold Price', 'Unit Price Include Tax'])),
+        qty: num(pick(r, ['Qty', 'Sold Quantity'])),
+        disc: num(pick(r, ['Total Discount Amount', 'Discount Amount'])),
+        tc: clean(pick(r, ['Tax Code'])),
+        tp: num(pick(r, ['Tax (%)', 'Tax Percentage'])),
+        tax: num(pick(r, ['Tax Amount'])),
+        net: num(pick(r, ['Net Sold Price', 'Item Final Amount']))
+      });
+    });
+    payments.forEach(r => {
+      const no = str(pick(r, ['Sales No', 'Sales Number'])); if (!no) return;
+      if (!paysByNo.has(no)) paysByNo.set(no, []);
+      paysByNo.get(no).push({ ...splitPayment(pick(r, ['Payment Method', 'Method'])),
+        amt: num(pick(r, ['Total Amount in Sales', 'Payment Amount', 'Amount'])) });
+    });
+
+    const out = [...HEADER];
+    let addOnCount = 0, total = 0, itemTotal = 0, payTotal = 0;
+    const billNos = new Set(B.map(b => b.no));
+    for (const no of itemsByNo.keys()) if (!billNos.has(no)) warnings.push(`Items found for sales no ${no}, but no bill for it — skipped.`);
+    for (const no of paysByNo.keys()) if (!billNos.has(no)) warnings.push(`Payment found for sales no ${no}, but no bill for it — skipped.`);
+
+    for (const b of B) {
+      out.push([b.store, b.date, b.time, b.cashier, b.no, b.type, b.sub, m2(b.rounding), m2(b.total)].join('|'));
+      total += b.total;
+      const its = itemsByNo.get(b.no) || [];
+      if (!its.length) warnings.push(`Bill ${b.no} has no items.`);
+      let billItems = 0;
+      its.forEach((it, k) => {
+        let { code, name, qty } = it;
+        // Add-on lines come as qty 0 with the main item's code/name, just before the main item line.
+        if (qty === 0) {
+          const parent = its.slice(k + 1).find(p => p.code === it.code && p.qty > 0);
+          qty = parent ? parent.qty : 1;
+          name = `Add-on: ${name}`;
+          addOnCount++;
+        }
+        const tp = it.tp || (it.tc.toUpperCase() === 'SST' ? num(SST_RATE) : 0);
+        out.push([b.no, code, name, it.cat, it.uom || 'EACH', m2(it.ex), m2(it.inc), m2(qty), m2(it.disc),
+          it.tc, m2(tp), m2(it.tax), m2(it.net)].join('|'));
+        billItems += it.net;
+      });
+      itemTotal += billItems;
+      if (Math.abs(billItems + b.rounding - b.total) > 0.005)
+        warnings.push(`Bill ${b.no}: items (${m2(billItems)}) + rounding (${m2(b.rounding)}) ≠ total (${m2(b.total)}).`);
+      const ps = paysByNo.get(b.no) || [];
+      if (!ps.length) warnings.push(`Bill ${b.no} has no payment.`);
+      let billPay = 0;
+      ps.forEach(p => { out.push([b.no, p.method, p.sub, m2(p.amt)].join('|')); billPay += p.amt; });
+      payTotal += billPay;
+      if (ps.length && Math.abs(billPay - b.total) > 0.005)
+        warnings.push(`Bill ${b.no}: payment (${m2(billPay)}) ≠ total (${m2(b.total)}).`);
+    }
+
+    const dates = [...new Set(B.map(b => b.date))].sort();
+    const fileName = `${(dates[0] || 'unknown').replace(/-/g, '')}_SalesData_1.csv`;
+    if (dates.length > 1) warnings.push(`File covers more than one date (${dates.join(', ')}); named after the first.`);
+
+    return {
+      text: out.join('\r\n') + '\r\n',
+      fileName,
+      summary: { bills: B.length, outlets: storeOrder, dates, itemLines: [...itemsByNo.values()].reduce((a, v) => a + v.length, 0),
+        addOnLines: addOnCount, total: m2(total), itemTotal: m2(itemTotal), payTotal: m2(payTotal) },
+      warnings
+    };
+  }
+
+  const api = { convert };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SalesConvert = api;
+})(this);
+
+</script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const ROLES = [
+    { key: 'bills', label: 'Bills (file 1)', test: h => h.includes('store') && h.includes('cashier') },
+    { key: 'items', label: 'Items (file 2)', test: h => h.includes('item code') },
+    { key: 'payments', label: 'Payments (file 3)', test: h => h.includes('payment method') }
+  ];
+  const loaded = {};
+  let current = null, downloads = null;
+  const standalone = !(window.claude && typeof window.claude.use === 'function');
+
+  if (!standalone) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+
+  function drawSlots() {
+    $('slots').innerHTML = ROLES.map(r => `<div class="slot ${loaded[r.key] ? 'ok' : ''}"><b>${r.label}</b><small></small></div>`).join('');
+    [...$('slots').children].forEach((el, i) => {
+      const f = loaded[ROLES[i].key];
+      el.querySelector('small').textContent = f ? `✓ ${f.name} — ${f.rows.length} rows` : 'Waiting for file';
+    });
+  }
+
+  async function readFile(file) {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true, raw: false });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    return XLSX.utils.sheet_to_json(ws, { raw: true, defval: null });
+  }
+
+  async function handle(fileList) {
+    if (typeof XLSX === 'undefined') { showMsg('The file reader did not load. Check the internet connection and reload the page.', true); return; }
+    const unknown = [];
+    for (const file of fileList) {
+      try {
+        const rows = await readFile(file);
+        const heads = rows.length ? Object.keys(rows[0]).map(h => h.replace(/\s+/g, ' ').trim().toLowerCase()) : [];
+        const role = ROLES.find(r => r.test(heads));
+        if (role) loaded[role.key] = { name: file.name, rows }; else unknown.push(file.name);
+      } catch (e) { unknown.push(file.name); }
+    }
+    drawSlots();
+    if (unknown.length) showMsg(`Not recognised as a Tally Flat File: ${unknown.join(', ')}`, true);
+    if (ROLES.every(r => loaded[r.key])) run(); else if (!unknown.length) showMsg(`Add the remaining ${ROLES.filter(r => !loaded[r.key]).map(r => r.label.toLowerCase()).join(' and ')}.`);
+  }
+
+  function showMsg(t, bad) { $('msg').textContent = t; $('msg').style.color = bad ? 'var(--warn)' : 'var(--teal)'; if (!$('result').classList.contains('show')) { $('result').classList.add('show'); $('verdict').style.display = 'none'; } }
+
+  function run() {
+    current = SalesConvert.convert(loaded.bills.rows, loaded.items.rows, loaded.payments.rows);
+    const s = current.summary, w = current.warnings;
+    $('result').classList.add('show'); $('verdict').style.display = '';
+    $('verdict').classList.toggle('bad', w.length > 0);
+    $('vTitle').textContent = w.length ? `Converted, with ${w.length} thing${w.length > 1 ? 's' : ''} to check` : 'Converted — all totals match';
+    $('vSub').textContent = current.fileName;
+    $('msg').textContent = '';
+    const stats = [
+      ['Date', s.dates.join(', ')], ['Outlet' + (s.outlets.length > 1 ? 's' : ''), s.outlets.length > 1 ? s.outlets.length : s.outlets[0].replace(/^Foodle - /, '')],
+      ['Bills', s.bills], ['Item lines', s.itemLines], ['Bill total', 'RM' + s.total], ['Items total', 'RM' + s.itemTotal], ['Payments total', 'RM' + s.payTotal]
+    ];
+    $('stats').innerHTML = stats.map(() => '<div class="stat"><span></span><b></b></div>').join('');
+    [...$('stats').children].forEach((el, i) => { el.querySelector('span').textContent = stats[i][0]; el.querySelector('b').textContent = stats[i][1]; });
+    $('wlist').innerHTML = w.map(() => '<li></li>').join('');
+    [...$('wlist').children].forEach((li, i) => li.textContent = w[i]);
+    $('warns').classList.toggle('show', w.length > 0);
+    $('preview').textContent = current.text.split('\r\n').slice(0, 40).join('\n');
+  }
+
+  $('dl').addEventListener('click', async () => {
+    if (!current) return;
+    if (downloads) {
+      try { await downloads.save({ filename: current.fileName, data: current.text }); showMsg('Saved ' + current.fileName); }
+      catch (e) { showMsg(e && e.code === 'declined' ? 'Download cancelled.' : 'Download is not available here — use “Copy contents” instead.', true); }
+      return;
+    }
+    if (standalone) {
+      const url = URL.createObjectURL(new Blob([current.text], { type: 'text/csv' }));
+      const a = document.createElement('a'); a.href = url; a.download = current.fileName;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showMsg('Downloaded ' + current.fileName);
+      return;
+    }
+    showMsg(`Download is not available in this view. Click “Copy contents”, paste into Notepad and save it as ${current.fileName}.`, true);
+  });
+
+  $('copy').addEventListener('click', async () => {
+    if (!current) return;
+    try { await navigator.clipboard.writeText(current.text); showMsg(`Copied. Paste into Notepad and save as ${current.fileName} (Save as type: All files).`); }
+    catch (e) { showMsg('Copy was blocked by the browser. Open the preview, select all and copy.', true); }
+  });
+
+  const drop = $('drop');
+  $('files').addEventListener('change', e => { handle([...e.target.files]); e.target.value = ''; });
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => handle([...e.dataTransfer.files]));
+  drawSlots();
+}
+</script>
+</body>
+</html>
