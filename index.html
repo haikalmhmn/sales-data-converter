@@ -103,7 +103,15 @@ label.drop.working{opacity:.55;pointer-events:none}
 #msg{min-height:1.5em;margin:10px 0 0;font-weight:500}
 #warns{background:#FDE8E8;border:1px solid var(--red);border-radius:12px;padding:12px 16px;margin:16px 0;display:none}
 #warns.show{display:block}
-#warns ul{margin:6px 0 0;padding-left:20px}
+#warns h3{margin:0 0 4px;font-size:18px;font-weight:800}
+.igroup{padding:12px 0;border-top:1px solid #F3B8BA}
+.igroup:first-of-type{border-top:0}
+.ihead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.ihead b{font-weight:800}
+.icount{display:inline-block;min-width:28px;text-align:center;padding:1px 9px;border-radius:999px;background:var(--red);color:var(--creme);font-size:13px;font-weight:500}
+.inote,.iwhere{font-size:14px;color:#7A2A2D;margin-top:2px}
+.ilist{margin:8px 0 0;padding:0 0 0 22px;max-height:220px;overflow:auto;font-variant-numeric:tabular-nums}
+.ilist li{padding:2px 0}
 details{margin-top:16px}
 summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center;color:var(--teal-ink)}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:13px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre}
@@ -137,7 +145,7 @@ tfoot td{font-weight:800}
     </div>
     <p id="msg"></p>
     <div class="stats" id="stats"></div>
-    <div id="warns"><b>Check these</b><ul id="wlist"></ul></div>
+    <div id="warns"><h3>Check these</h3><div id="igroups"></div></div>
     <div id="outlets"><h3>By outlet</h3><div class="scroll"><table><thead><tr><th>Outlet</th><th>Bills</th><th>Total</th></tr></thead><tbody id="otable"></tbody></table></div></div>
     <div id="payments"><h3>By payment type</h3><div class="scroll"><table><thead><tr><th>Written as</th><th>Bills</th><th>Amount</th></tr></thead><tbody id="ptable"></tbody></table></div></div>
     <details><summary>Preview the first 40 lines</summary><pre id="preview"></pre></details>
@@ -194,6 +202,7 @@ tfoot td{font-weight:800}
   const str = v => (v === null || v === undefined) ? '' : String(v).trim();
   const num = v => { const n = parseFloat(str(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
   const m2 = v => { const r = Math.round((num(v) + Number.EPSILON) * 100) / 100; return (Object.is(r, -0) ? 0 : r).toFixed(2); };
+  const rmS = v => 'RM' + Number(m2(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const clean = v => str(v).replace(/[|\r\n]+/g, ' ');
 
   // Find a column by trying several header names (case/space-insensitive).
@@ -253,30 +262,23 @@ tfoot td{font-weight:800}
 
 
 
-  // Group repeated problems so a big upload gives a short, readable list.
+  // Problems are collected by type, so the page can show one heading per type with a line for each bill underneath.
   function makeIssues() {
     const kinds = new Map();
-    const add = (kind, title, msg, store) => {
-      if (!kinds.has(kind)) kinds.set(kind, { title, msgs: [], stores: new Set() });
-      const k = kinds.get(kind); k.msgs.push(msg); if (store) k.stores.add(store);
+    const add = (kind, title, item, store, note) => {
+      if (!kinds.has(kind)) kinds.set(kind, { kind, title, note: note || '', items: [], stores: new Set() });
+      const k = kinds.get(kind); if (item !== null) k.items.push(item); if (store) k.stores.add(store);
     };
-    const list = () => {
-      const out = [];
-      for (const k of kinds.values()) {
-        if (k.msgs.length <= 5) { out.push(...k.msgs); continue; }
-        const where = k.stores.size ? ` Outlets: ${[...k.stores].sort().join(', ')}.` : '';
-        out.push(`${k.title}: ${k.msgs.length}.${where} First few — ${k.msgs.slice(0, 3).join(' · ')}`);
-      }
-      return out;
-    };
-    return { add, list };
+    const groups = () => [...kinds.values()].map(k => ({ kind: k.kind, title: k.title, note: k.note, count: k.items.length, outlets: [...k.stores].sort(), items: k.items }));
+    const list = () => groups().map(g => `${g.title}: ${g.count}.${g.outlets.length ? ' Outlets: ' + g.outlets.join(', ') + '.' : ''} ${g.items.slice(0, 3).join(' · ')}${g.count > 3 ? ' …' : ''}`);
+    return { add, list, groups };
   }
 
   // bills, items, payments: arrays of row objects keyed by the portal's column headers.
   // itemsHaveStore / paysHaveStore: those rows carry an outlet, so they can be matched by outlet + sales no.
   function convert(bills, items, payments, opts = {}) {
     const issues = makeIssues();
-    const warn = (kind, title, msg, store) => issues.add(kind, title, msg, store);
+    const warn = (kind, title, item, store, note) => issues.add(kind, title, item, store, note);
     const B = bills.map((r, i) => ({
       i,
       store: clean(pick(r, ['Store', 'Outlet', 'Outlet Name'])),
@@ -307,7 +309,7 @@ tfoot td{font-weight:800}
     B.forEach(b => { const k = (opts.itemsHaveStore && opts.paysHaveStore) ? key(b.store, b.no) : b.no; if (!seen.has(k)) seen.set(k, []); seen.get(k).push(b.store); });
     for (const [k, stores] of seen) if (stores.length > 1) {
       const no = k.split('\u0001').pop();
-      warn('dup', 'Sales numbers used on more than one bill', `Sales no ${no} appears on ${stores.length} bills (${[...new Set(stores)].join(', ')}) — its items and payments can't be split between them.`, stores[0]);
+      warn('dup', 'Sales numbers used on more than one bill', `Sales no ${no} — ${stores.length} bills — ${[...new Set(stores)].join(', ')}`, stores[0], "Their items and payments can't be told apart.");
     }
 
     const itemsByKey = new Map(), paysByKey = new Map();
@@ -344,8 +346,8 @@ tfoot td{font-weight:800}
     const out = [...HEADER];
     let addOnCount = 0, total = 0, itemTotal = 0, payTotal = 0, zeroBills = 0;
     const billIKeys = new Set(B.map(billIKey)), billPKeys = new Set(B.map(billPKey));
-    for (const [k, v] of itemsByKey) if (!billIKeys.has(k)) warn('orphanItem', 'Items with no matching bill (skipped)', `Items for sales no ${v[0].no} have no bill.`);
-    for (const k of paysByKey.keys()) if (!billPKeys.has(k)) warn('orphanPay', 'Payments with no matching bill (skipped)', `Payment for sales no ${k.split('\u0001').pop()} has no bill.`);
+    for (const [k, v] of itemsByKey) if (!billIKeys.has(k)) warn('orphanItem', 'Items with no matching bill', `Sales no ${v[0].no} — ${v.length} item line${v.length > 1 ? 's' : ''}`, '', 'Skipped: not in the file.');
+    for (const k of paysByKey.keys()) if (!billPKeys.has(k)) warn('orphanPay', 'Payments with no matching bill', `Sales no ${k.split('\u0001').pop()}`, '', 'Skipped: not in the file.');
 
     const byOutlet = new Map(storeOrder.map(s => [s, { outlet: s, bills: 0, total: 0 }]));
     const byPay = new Map(), newPay = new Map();
@@ -359,7 +361,7 @@ tfoot td{font-weight:800}
       total += b.total;
       if (b.total === 0) zeroBills++;
       const its = itemsByKey.get(billIKey(b)) || [];
-      if (!its.length && b.total !== 0) warn('noItems', 'Bills with no items', `Bill ${b.no} (${b.store}) has no items.`, b.store);
+      if (!its.length && b.total !== 0) warn('noItems', 'Bills with no items', `Bill ${b.no} — ${b.store} — ${rmS(b.total)}`, b.store, 'The bill is written with no item lines.');
       let billItems = 0;
       its.forEach((it, k) => {
         let { code, name, qty } = it;
@@ -377,10 +379,10 @@ tfoot td{font-weight:800}
       });
       itemTotal += billItems;
       if (its.length && Math.abs(billItems + b.rounding - b.total) > 0.005)
-        warn('itemDiff', "Bills whose items don't add up to the total", `Bill ${b.no} (${b.store}): items ${m2(billItems)} + rounding ${m2(b.rounding)} ≠ total ${m2(b.total)}.`, b.store);
+        warn('itemDiff', "Bills whose items don't add up to the total", `Bill ${b.no} — ${b.store} — items ${rmS(billItems)} + rounding ${rmS(b.rounding)} ≠ total ${rmS(b.total)}`, b.store);
       const ps = paysByKey.get(billPKey(b)) || [];
-      if (ps.some(p => p.blank)) warn('noMethod', 'Bills with no payment method in the export', `Bill ${b.no} (${b.store}, RM${m2(b.total)}) has no payment method — written as "Other".`, b.store);
-      if (!ps.length && b.total !== 0) warn('noPay', 'Bills with no payment', `Bill ${b.no} (${b.store}) has no payment.`, b.store);
+      if (ps.some(p => p.blank)) warn('noMethod', 'Bills with no payment method in the export', `Bill ${b.no} — ${b.store} — ${rmS(b.total)}`, b.store, 'Written as "Other". Fix the payment method in the portal.');
+      if (!ps.length && b.total !== 0) warn('noPay', 'Bills with no payment', `Bill ${b.no} — ${b.store} — ${rmS(b.total)}`, b.store, 'The bill is written with no payment line.');
       let billPay = 0;
       ps.forEach(p => {
         out.push([b.no, p.method, p.sub, m2(p.amt)].join('|')); billPay += p.amt;
@@ -390,10 +392,11 @@ tfoot td{font-weight:800}
       });
       payTotal += billPay;
       if (ps.length && Math.abs(billPay - b.total) > 0.005)
-        warn('payDiff', "Bills whose payment doesn't match the total", `Bill ${b.no} (${b.store}): payment ${m2(billPay)} ≠ total ${m2(b.total)}.`, b.store);
+        warn('payDiff', "Bills whose payment doesn't match the total", `Bill ${b.no} — ${b.store} — payment ${rmS(billPay)} ≠ total ${rmS(b.total)}`, b.store);
     }
 
-    for (const [raw, n] of newPay) warn('newPay:' + raw, 'Payment method not in the list', `Payment method "${raw}" on ${n.bills} bill${n.bills > 1 ? 's' : ''} (${[...n.stores].sort().join(', ')}) isn't in the payment list, so it's written unchanged as "${n.out}". Add it to the list.`);
+    for (const [raw, n] of newPay) warn('newPay', 'Payment methods not in the list', `"${raw}" — ${n.bills} bill${n.bills > 1 ? 's' : ''} — ${[...n.stores].sort().join(', ')}`, '', 'Written unchanged. Add them to the payment list.');
+    for (const n of newPay.values()) for (const st of n.stores) issues.add('newPay', '', null, st);
     if (prog) prog(B.length, B.length);
     const dates = [...new Set(B.map(b => b.date))].sort();
     const first = dates[0] || 'unknown', last = dates[dates.length - 1] || first;
@@ -408,7 +411,8 @@ tfoot td{font-weight:800}
         byPayment: [...byPay.values()].sort((a, b) => (b.isNew - a.isNew) || b.amount - a.amount).map(p => ({ type: p.type, bills: p.bills, amount: m2(p.amount), isNew: p.isNew })),
         itemLines: [...itemsByKey.values()].reduce((a, v) => a + v.length, 0),
         addOnLines: addOnCount, total: m2(total), itemTotal: m2(itemTotal), payTotal: m2(payTotal) },
-      warnings: issues.list()
+      warnings: issues.list(),
+      issues: issues.groups()
     };
   }
 
@@ -678,8 +682,9 @@ function makeEngine(XLSX, SC, post) {
     current = r;
     const s = current.summary, w = current.warnings;
     $('result').classList.add('show'); $('verdict').style.display = '';
-    $('verdict').classList.toggle('bad', w.length > 0);
-    $('vTitle').textContent = w.length ? `Converted, with ${w.length} thing${w.length > 1 ? 's' : ''} to check` : 'Converted — all totals match';
+    $('verdict').classList.toggle('bad', (current.issues || []).length > 0);
+    const nIssues = (current.issues || []).length;
+    $('vTitle').textContent = nIssues ? `Converted, with ${nIssues} type${nIssues > 1 ? 's' : ''} of issue to check` : 'Converted — all totals match';
     $('vSub').textContent = s.dates.length ? (s.dates.length > 1 ? `Sales dates ${s.dateRange} (${s.dates.length} days)` : `Sales date ${s.dateRange}`) : '';
     $('fname').value = current.fileName.replace(/\.csv$/i, '');
     $('msg').textContent = '';
@@ -689,9 +694,20 @@ function makeEngine(XLSX, SC, post) {
     ];
     $('stats').innerHTML = stats.map((x, i) => `<div class="stat${i === 0 && s.dates.length > 1 ? ' wide' : ''}"><span></span><b></b></div>`).join('');
     [...$('stats').children].forEach((el, i) => { el.querySelector('span').textContent = stats[i][0]; el.querySelector('b').textContent = stats[i][1]; });
-    const shown = w.slice(0, 50);
-    $('wlist').innerHTML = shown.map(() => '<li></li>').join('') + (w.length > 50 ? '<li></li>' : '');
-    [...$('wlist').children].forEach((li, i) => li.textContent = i < 50 ? shown[i] : `…and ${w.length - 50} more.`);
+    const groups = current.issues || [];
+    $('igroups').innerHTML = groups.map(() => '<div class="igroup"><div class="ihead"><b></b><span class="icount"></span></div><div class="inote"></div><div class="iwhere"></div><ol class="ilist"></ol></div>').join('');
+    [...$('igroups').children].forEach((el, i) => {
+      const g = groups[i];
+      el.querySelector('b').textContent = g.title;
+      el.querySelector('.icount').textContent = fmtN(g.count);
+      el.querySelector('.inote').textContent = g.note;
+      el.querySelector('.inote').hidden = !g.note;
+      el.querySelector('.iwhere').textContent = g.outlets.length ? 'Outlets: ' + g.outlets.join(', ') : '';
+      el.querySelector('.iwhere').hidden = !g.outlets.length;
+      const ol = el.querySelector('.ilist'), frag = document.createDocumentFragment();
+      for (const it of g.items) { const li = document.createElement('li'); li.textContent = it; frag.appendChild(li); }
+      ol.appendChild(frag);
+    });
     $('otable').innerHTML = s.byOutlet.map(() => '<tr><td></td><td></td><td></td></tr>').join('');
     [...$('otable').children].forEach((tr, i) => { const o = s.byOutlet[i]; tr.cells[0].textContent = o.outlet; tr.cells[1].textContent = fmtN(o.bills); tr.cells[2].textContent = rm(o.total); });
     $('outlets').classList.toggle('show', s.byOutlet.length > 0);
@@ -703,7 +719,7 @@ function makeEngine(XLSX, SC, post) {
       tr.cells[1].textContent = fmtN(p.bills); tr.cells[2].textContent = rm(p.amount);
     });
     $('payments').classList.toggle('show', s.byPayment.length > 0);
-    $('warns').classList.toggle('show', w.length > 0);
+    $('warns').classList.toggle('show', (current.issues || []).length > 0);
     $('preview').textContent = current.text.split('\r\n').slice(0, 40).join('\n');
   }
 
