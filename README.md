@@ -6,8 +6,8 @@ Converts the portal's three **Tally Flat File** exports into one pipe-delimited 
 
 ## How to use
 
-1. Export the three Tally Flat Files from the portal (bills, items, payments) for the same date.
-2. Open the link above and drop all three files in, in any order — the page works out which is which.
+1. Export the **Tally Flat File Master** from the portal (one file with bills, items and payments for every outlet). The three separate Tally Flat Files still work too.
+2. Open the link above and drop the file in. With separate files, drop them all at once, in any order — the page works out which is which.
 3. Check that the totals match, then click **Download file**. It is named `YYYYMMDD_SalesData_1.csv` after the sales date.
 
 Everything runs in the browser: the sales files are never uploaded anywhere.
@@ -26,6 +26,8 @@ Each bill is followed by its items, then its payment. Lines end with CRLF.
 
 - Works with both versions of the portal export. The newer export (with `MGST Tax` columns) gives add-ons their own codes and names, e.g. `KFCV40 Grape Cream Soda (Set)`. With the older export, add-ons are labelled `Add-on: <main item>`.
 - Built for full-day uploads: thousands of rows across many outlets in one go (tested with 12 outlets, 1,728 bills, 8,796 item lines in under a second). Outlets are written A–Z, bills by time within each outlet, and the page shows a per-outlet bill count and total.
-- The items and payments files carry no outlet, so every sales number must be unique across outlets. If one appears on more than one bill, the page warns about it.
+- In the Master file the portal puts each bill's total and rounding on one of its item rows (RM0 on the others); the converter adds them up per bill. RM0 bills with no payment get no payment line.
+- Bills with an amount but no payment method in the export are flagged on the page.
+- The separate items and payments files carry no outlet, so every sales number must be unique across outlets. If one appears on more than one bill, the page warns about it.
 - Dates can be text (`16/12/2026`) or real Excel dates; both come out as `yyyy-MM-dd`.
 - UOM defaults to `EACH` and SST to `6.00` when the export leaves them blank or zero.
