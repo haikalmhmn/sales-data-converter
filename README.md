@@ -24,5 +24,6 @@ Each bill is followed by its items, then its payment. Lines end with CRLF.
 
 ## Notes
 
-- Add-on lines (sauces, drinks, flavours) are kept as separate lines labelled `Add-on: <main item>`, because the portal export doesn't name them yet.
+- Works with both versions of the portal export. The newer export (with `MGST Tax` columns) gives add-ons their own codes and names, e.g. `KFCV40 Grape Cream Soda (Set)`. With the older export, add-ons are labelled `Add-on: <main item>`.
+- Dates can be text (`16/12/2026`) or real Excel dates; both come out as `yyyy-MM-dd`.
 - UOM defaults to `EACH` and SST to `6.00` when the export leaves them blank or zero.

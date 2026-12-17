@@ -91,7 +91,7 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
     <details><summary>Preview the first 40 lines</summary><pre id="preview"></pre></details>
   </section>
 
-  <p class="note">Add-on lines (sauces, drinks, flavours) are kept as separate lines labelled “Add-on: …” after the main item's name, because the portal export doesn't name them yet. Totals are not affected.</p>
+  <p class="note">Works with both versions of the portal export. With the newer export, add-ons (sauces, drinks, packaging) come through with their own codes and names. With the older export, which doesn't name add-ons, they're labelled “Add-on: …” after the main item. Totals are the same either way.</p>
 </div></main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -127,6 +127,11 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
     if (v instanceof Date) {
       const p = n => String(n).padStart(2, '0');
       return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+    }
+    if (typeof v === 'number' && v > 20000 && v < 80000) {             // Excel date serial
+      const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000);
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
     }
     const s = str(v);
     let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);          // dd/MM/yyyy
@@ -187,19 +192,19 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
         cat: clean(pick(r, ['Category', 'Item Category'])),
         uom: clean(pick(r, ['Item Unit Of Measure', 'UOM'])),
         ex: num(pick(r, ['Unit Sold Price ex. Tax', 'Unit Price Exclude Tax'])),
-        inc: num(pick(r, ['Unit Sold Price', 'Unit Price Include Tax'])),
+        inc: pick(r, ['Unit Sold Price', 'Unit Price Include Tax']),
         qty: num(pick(r, ['Qty', 'Sold Quantity'])),
         disc: num(pick(r, ['Total Discount Amount', 'Discount Amount'])),
-        tc: clean(pick(r, ['Tax Code'])),
-        tp: num(pick(r, ['Tax (%)', 'Tax Percentage'])),
-        tax: num(pick(r, ['Tax Amount'])),
+        tc: clean(pick(r, ['Tax Code', 'MGST Tax Code'])),
+        tp: num(pick(r, ['Tax (%)', 'MGST Tax (%)', 'Tax Percentage'])),
+        tax: num(pick(r, ['Tax Amount', 'MGST Tax Amount'])),
         net: num(pick(r, ['Net Sold Price', 'Item Final Amount']))
       });
     });
     payments.forEach(r => {
       const no = str(pick(r, ['Sales No', 'Sales Number'])); if (!no) return;
       if (!paysByNo.has(no)) paysByNo.set(no, []);
-      paysByNo.get(no).push({ ...splitPayment(pick(r, ['Payment Method', 'Method'])),
+      paysByNo.get(no).push({ ...splitPayment(pick(r, ['Payment Method', 'Payment Method (Aggregate)', 'Method'])),
         amt: num(pick(r, ['Total Amount in Sales', 'Payment Amount', 'Amount'])) });
     });
 
@@ -217,7 +222,7 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
       let billItems = 0;
       its.forEach((it, k) => {
         let { code, name, qty } = it;
-        // Add-on lines come as qty 0 with the main item's code/name, just before the main item line.
+        // Older exports: add-on lines come as qty 0 with the main item's code/name, just before the main item line.
         if (qty === 0) {
           const parent = its.slice(k + 1).find(p => p.code === it.code && p.qty > 0);
           qty = parent ? parent.qty : 1;
@@ -225,7 +230,7 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
           addOnCount++;
         }
         const tp = it.tp || (it.tc.toUpperCase() === 'SST' ? num(SST_RATE) : 0);
-        out.push([b.no, code, name, it.cat, it.uom || 'EACH', m2(it.ex), m2(it.inc), m2(qty), m2(it.disc),
+        out.push([b.no, code, name, it.cat, it.uom || 'EACH', m2(it.ex), m2(it.inc === undefined || it.inc === null || it.inc === '' ? it.ex : it.inc), m2(qty), m2(it.disc),
           it.tc, m2(tp), m2(it.tax), m2(it.net)].join('|'));
         billItems += it.net;
       });
@@ -265,7 +270,7 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
   const ROLES = [
     { key: 'bills', label: 'Bills (file 1)', test: h => h.includes('store') && h.includes('cashier') },
     { key: 'items', label: 'Items (file 2)', test: h => h.includes('item code') },
-    { key: 'payments', label: 'Payments (file 3)', test: h => h.includes('payment method') }
+    { key: 'payments', label: 'Payments (file 3)', test: h => h.some(x => x.startsWith('payment method')) }
   ];
   const loaded = {};
   let current = null, downloads = null;
@@ -283,7 +288,7 @@ pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padd
 
   async function readFile(file) {
     const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array', cellDates: true, raw: false });
+    const wb = XLSX.read(buf, { type: 'array' });
     const ws = wb.Sheets[wb.SheetNames[0]];
     return XLSX.utils.sheet_to_json(ws, { raw: true, defval: null });
   }
