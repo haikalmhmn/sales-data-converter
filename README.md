@@ -24,27 +24,37 @@ Each bill is followed by its items, then its payment. Lines end with CRLF.
 
 ## Payment types
 
-Every payment type the converter knows, and how it is written in the SalesData file. A type that is not on this list is flagged on the page as **new** and written as the portal gives it — send it over to be added.
+Every payment method in the system is grouped under one name. The grouped name is written as the **method**; **sub method is left blank**. Matching ignores capitals and spaces.
 
-| Portal export | Written as (method \| sub method) |
+| Payment method (portal) | Written as |
 |---|---|
-| Other( GrabFood ) / Other( Grabfood ) | `Other\|Grabfood` |
-| Other( FoodPanda ) | `Other\|Foodpanda` |
-| Other( ShopeeFood ) | `Other\|ShopeeFood` |
-| Other( Easyeat ) | `Other\|Easyeat` |
-| Other( Card ) | `Other\|Card` |
-| Other( DuitNow QR ) | `Other\|DuitNow QR` |
-| Other( E-wallet ) | `Other\|E-wallet` |
-| Other( Catering ) | `Other\|Catering` |
-| Other( Complimentary ) | `Other\|Complimentary` |
-| Card() | `Card\|` |
-| Card(fpx) | `Card\|fpx` |
-| Card(mastercard) | `Card\|mastercard` |
-| Card(revenuemonster) | `Card\|revenuemonster` |
-| EWallet(Foodle) | `EWallet\|Foodle` |
-| cash | `Cash\|` |
+| Bank | `E-Wallet` |
+| Card() | `Card` |
+| Card(Card-ALPHYPAY) | `Card` |
+| Card(fpx) | `Card` |
+| Card(mastercard) | `Card` |
+| Card(revenuemonster) | `Card` |
+| Cash | `Cash` |
+| Debitcard | `Card` |
+| EWallet(Boost-ALPHYPAY) | `E-Wallet` |
+| EWallet(Foodle) | `E-Wallet` |
+| EWallet(GrabPay-ALPHYPAY) | `E-Wallet` |
+| EWallet(TNGWallet-ALPHYPAY) | `E-Wallet` |
+| Other( Card ) | `Card` |
+| Other( Catering ) | `Catering` |
+| Other( Complimentary ) | `Complimentary` |
+| Other( DuitNow QR ) | `E-Wallet` |
+| Other( Easyeat ) | `Easyeat` |
+| Other( E-wallet ) | `E-Wallet` |
+| Other( Foodpanda ) / Other( FoodPanda ) | `Foodpanda` |
+| Other( Grabfood ) / Other( GrabFood ) | `GrabFood` |
+| Other( Grabfood Dine Out Deals ) | `GrabFood` |
+| Other( Marketing ) | `Marketing` |
+| Other( ShopeeFood ) | `ShopeeFood` |
+| Other( Training ) | `Training` |
+| Point | `Point` |
 
-Grabfood and Foodpanda follow the spelling in the original SalesData sample. A bill with an amount but no payment method is written as `Other|` and flagged.
+A payment method that is not on this list is written unchanged and **highlighted** on the page (red row tagged *not in list*, plus a warning) so it can be added. A bill with an amount but no payment method is written as `Other` and flagged.
 
 ## Notes
 

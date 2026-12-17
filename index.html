@@ -97,6 +97,7 @@ footer .checker{--c1:var(--teal);--c2:var(--creme)}
 #outlets.show,#payments.show{display:block}
 #outlets h3,#payments h3{margin:0 0 8px;font-size:18px;font-weight:800}
 .newtag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--red);color:var(--creme);font-size:12px;font-weight:500}
+tr.unmatched td{background:#FDE0E0;color:#8E0F14;font-weight:500}
 .scroll{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line)}
@@ -142,24 +143,35 @@ tfoot td{font-weight:800}
     ''
   ];
   const SST_RATE = '6.00';
-  // Every payment type seen so far, and exactly how it is written in the SalesData file (method|sub method).
-  // Grabfood / Foodpanda follow the spelling in the original SalesData sample. Anything not listed is flagged.
+  // Foodle's payment grouping: every payment type in the system, and the one name it is written as.
+  // Matched ignoring capitals and spaces. The grouped name goes in "method"; "sub method" is left blank.
+  // Anything not listed is written as the portal gives it, and highlighted on the page.
   const PAYMENTS = {
-    'other(grabfood)': ['Other', 'Grabfood'],
-    'other(foodpanda)': ['Other', 'Foodpanda'],
-    'other(shopeefood)': ['Other', 'ShopeeFood'],
-    'other(easyeat)': ['Other', 'Easyeat'],
-    'other(card)': ['Other', 'Card'],
-    'other(duitnowqr)': ['Other', 'DuitNow QR'],
-    'other(e-wallet)': ['Other', 'E-wallet'],
-    'other(catering)': ['Other', 'Catering'],
-    'other(complimentary)': ['Other', 'Complimentary'],
-    'card()': ['Card', ''],
-    'card(fpx)': ['Card', 'fpx'],
-    'card(mastercard)': ['Card', 'mastercard'],
-    'card(revenuemonster)': ['Card', 'revenuemonster'],
-    'ewallet(foodle)': ['EWallet', 'Foodle'],
-    'cash': ['Cash', '']
+    'bank': 'E-Wallet',
+    'card()': 'Card',
+    'card(card-alphypay)': 'Card',
+    'card(fpx)': 'Card',
+    'card(mastercard)': 'Card',
+    'card(revenuemonster)': 'Card',
+    'cash': 'Cash',
+    'debitcard': 'Card',
+    'ewallet(boost-alphypay)': 'E-Wallet',
+    'ewallet(foodle)': 'E-Wallet',
+    'ewallet(grabpay-alphypay)': 'E-Wallet',
+    'ewallet(tngwallet-alphypay)': 'E-Wallet',
+    'other(card)': 'Card',
+    'other(catering)': 'Catering',
+    'other(complimentary)': 'Complimentary',
+    'other(duitnowqr)': 'E-Wallet',
+    'other(easyeat)': 'Easyeat',
+    'other(e-wallet)': 'E-Wallet',
+    'other(foodpanda)': 'Foodpanda',
+    'other(grabfood)': 'GrabFood',
+    'other(grabfooddineoutdeals)': 'GrabFood',
+    'other(marketing)': 'Marketing',
+    'other(shopeefood)': 'ShopeeFood',
+    'other(training)': 'Training',
+    'point': 'Point'
   };
 
   const str = v => (v === null || v === undefined) ? '' : String(v).trim();
@@ -207,11 +219,11 @@ tfoot td{font-weight:800}
 
   function splitPayment(v) {
     const s = str(v);
-    const known = PAYMENTS[s.toLowerCase().replace(/\s+/g, '')];
-    if (known) return { method: known[0], sub: known[1], known: true };
-    const m = s.match(/^(.*?)\(\s*(.*?)\s*\)\s*$/);
-    return { method: (m ? m[1].trim() : s) || 'Other', sub: m ? m[2] : '', known: false };
+    const group = PAYMENTS[s.toLowerCase().replace(/\s+/g, '')];
+    if (group) return { method: group, sub: '', known: true };
+    return { method: s || 'Other', sub: '', known: false };          // not on the list: written as the portal gives it, and highlighted
   }
+
 
 
   // Group repeated problems so a big upload gives a short, readable list.
@@ -336,7 +348,7 @@ tfoot td{font-weight:800}
       if (its.length && Math.abs(billItems + b.rounding - b.total) > 0.005)
         warn('itemDiff', "Bills whose items don't add up to the total", `Bill ${b.no} (${b.store}): items ${m2(billItems)} + rounding ${m2(b.rounding)} ≠ total ${m2(b.total)}.`, b.store);
       const ps = paysByKey.get(billPKey(b)) || [];
-      if (ps.some(p => p.blank)) warn('noMethod', 'Bills with no payment method in the export', `Bill ${b.no} (${b.store}, RM${m2(b.total)}) has no payment method — written as "Other" with a blank type.`, b.store);
+      if (ps.some(p => p.blank)) warn('noMethod', 'Bills with no payment method in the export', `Bill ${b.no} (${b.store}, RM${m2(b.total)}) has no payment method — written as "Other".`, b.store);
       if (!ps.length && b.total !== 0) warn('noPay', 'Bills with no payment', `Bill ${b.no} (${b.store}) has no payment.`, b.store);
       let billPay = 0;
       ps.forEach(p => {
@@ -350,7 +362,7 @@ tfoot td{font-weight:800}
         warn('payDiff', "Bills whose payment doesn't match the total", `Bill ${b.no} (${b.store}): payment ${m2(billPay)} ≠ total ${m2(b.total)}.`, b.store);
     }
 
-    for (const [raw, n] of newPay) warn('newPay:' + raw, 'New payment type', `New payment type "${raw}" on ${n.bills} bill${n.bills > 1 ? 's' : ''} (${[...n.stores].sort().join(', ')}) — written as ${n.out}. Send it to be added to the payment list.`);
+    for (const [raw, n] of newPay) warn('newPay:' + raw, 'Payment method not in the list', `Payment method "${raw}" on ${n.bills} bill${n.bills > 1 ? 's' : ''} (${[...n.stores].sort().join(', ')}) isn't in the payment list, so it's written unchanged as "${n.out}". Add it to the list.`);
     const dates = [...new Set(B.map(b => b.date))].sort();
     const fileName = `${(dates[0] || 'unknown').replace(/-/g, '')}_SalesData.csv`;
     if (dates.length > 1) warn('dates', 'Dates', `The upload covers more than one date (${dates.join(', ')}); the file is named after the first.`);
@@ -360,7 +372,7 @@ tfoot td{font-weight:800}
       fileName,
       summary: { bills: B.length, outlets: storeOrder, dates, zeroBills,
         byOutlet: [...byOutlet.values()].map(o => ({ outlet: o.outlet, bills: o.bills, total: m2(o.total) })),
-        byPayment: [...byPay.values()].sort((a, b) => b.amount - a.amount).map(p => ({ type: p.type, bills: p.bills, amount: m2(p.amount), isNew: p.isNew })),
+        byPayment: [...byPay.values()].sort((a, b) => (b.isNew - a.isNew) || b.amount - a.amount).map(p => ({ type: p.type, bills: p.bills, amount: m2(p.amount), isNew: p.isNew })),
         itemLines: [...itemsByKey.values()].reduce((a, v) => a + v.length, 0),
         addOnLines: addOnCount, total: m2(total), itemTotal: m2(itemTotal), payTotal: m2(payTotal) },
       warnings: issues.list()
@@ -537,7 +549,7 @@ tfoot td{font-weight:800}
     [...$('ptable').children].forEach((tr, i) => {
       const p = s.byPayment[i];
       tr.cells[0].firstChild.textContent = p.type || '(blank)';
-      if (p.isNew) { const tag = document.createElement('span'); tag.className = 'newtag'; tag.textContent = 'new'; tr.cells[0].appendChild(tag); }
+      if (p.isNew) { tr.classList.add('unmatched'); const tag = document.createElement('span'); tag.className = 'newtag'; tag.textContent = 'not in list'; tr.cells[0].appendChild(tag); }
       tr.cells[1].textContent = p.bills; tr.cells[2].textContent = rm(p.amount);
     });
     $('payments').classList.toggle('show', s.byPayment.length > 0);
