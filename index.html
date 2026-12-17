@@ -87,9 +87,10 @@ summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:
 pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:13px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre}
 .note{color:var(--mut);font-size:14px;margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
 footer .checker{--c1:var(--teal);--c2:var(--creme)}
-#outlets{display:none;margin:16px 0}
-#outlets.show{display:block}
-#outlets h3{margin:0 0 8px;font-size:18px;font-weight:800}
+#outlets,#payments{display:none;margin:16px 0}
+#outlets.show,#payments.show{display:block}
+#outlets h3,#payments h3{margin:0 0 8px;font-size:18px;font-weight:800}
+.newtag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--red);color:var(--creme);font-size:12px;font-weight:500}
 .scroll{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line)}
@@ -111,6 +112,7 @@ tfoot td{font-weight:800}
     <div class="stats" id="stats"></div>
     <div id="warns"><b>Check these</b><ul id="wlist"></ul></div>
     <div id="outlets"><h3>By outlet</h3><div class="scroll"><table><thead><tr><th>Outlet</th><th>Bills</th><th>Total</th></tr></thead><tbody id="otable"></tbody></table></div></div>
+    <div id="payments"><h3>By payment type</h3><div class="scroll"><table><thead><tr><th>Written as</th><th>Bills</th><th>Amount</th></tr></thead><tbody id="ptable"></tbody></table></div></div>
     <details><summary>Preview the first 40 lines</summary><pre id="preview"></pre></details>
   </section>
 
@@ -130,7 +132,25 @@ tfoot td{font-weight:800}
     ''
   ];
   const SST_RATE = '6.00';
-  const KNOWN_SUB = ['GrabFood', 'ShopeeFood', 'FoodPanda', 'DuitNow QR'];
+  // Every payment type seen so far, and exactly how it is written in the SalesData file (method|sub method).
+  // Grabfood / Foodpanda follow the spelling in the original SalesData sample. Anything not listed is flagged.
+  const PAYMENTS = {
+    'other(grabfood)': ['Other', 'Grabfood'],
+    'other(foodpanda)': ['Other', 'Foodpanda'],
+    'other(shopeefood)': ['Other', 'ShopeeFood'],
+    'other(easyeat)': ['Other', 'Easyeat'],
+    'other(card)': ['Other', 'Card'],
+    'other(duitnowqr)': ['Other', 'DuitNow QR'],
+    'other(e-wallet)': ['Other', 'E-wallet'],
+    'other(catering)': ['Other', 'Catering'],
+    'other(complimentary)': ['Other', 'Complimentary'],
+    'card()': ['Card', ''],
+    'card(fpx)': ['Card', 'fpx'],
+    'card(mastercard)': ['Card', 'mastercard'],
+    'card(revenuemonster)': ['Card', 'revenuemonster'],
+    'ewallet(foodle)': ['EWallet', 'Foodle'],
+    'cash': ['Cash', '']
+  };
 
   const str = v => (v === null || v === undefined) ? '' : String(v).trim();
   const num = v => { const n = parseFloat(str(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
@@ -177,12 +197,12 @@ tfoot td{font-weight:800}
 
   function splitPayment(v) {
     const s = str(v);
+    const known = PAYMENTS[s.toLowerCase().replace(/\s+/g, '')];
+    if (known) return { method: known[0], sub: known[1], known: true };
     const m = s.match(/^(.*?)\(\s*(.*?)\s*\)\s*$/);
-    let method = m ? m[1].trim() : s, sub = m ? m[2] : '';
-    const known = KNOWN_SUB.find(k => k.toLowerCase() === sub.toLowerCase());
-    if (known) sub = known;
-    return { method: method || 'Other', sub };
+    return { method: (m ? m[1].trim() : s) || 'Other', sub: m ? m[2] : '', known: false };
   }
+
 
   // Group repeated problems so a big upload gives a short, readable list.
   function makeIssues() {
@@ -269,7 +289,7 @@ tfoot td{font-weight:800}
       if (!raw && amt === 0) return;                                   // RM0 bills with no payment
       const k = pKey(r);
       if (!paysByKey.has(k)) paysByKey.set(k, []);
-      paysByKey.get(k).push({ ...splitPayment(raw), amt, blank: !raw });
+      paysByKey.get(k).push({ ...splitPayment(raw), raw, amt, blank: !raw });
     });
 
     const out = [...HEADER];
@@ -279,6 +299,7 @@ tfoot td{font-weight:800}
     for (const k of paysByKey.keys()) if (!billPKeys.has(k)) warn('orphanPay', 'Payments with no matching bill (skipped)', `Payment for sales no ${k.split('\u0001').pop()} has no bill.`);
 
     const byOutlet = new Map(storeOrder.map(s => [s, { outlet: s, bills: 0, total: 0 }]));
+    const byPay = new Map(), newPay = new Map();
     for (const b of B) {
       const o = byOutlet.get(b.store); o.bills++; o.total += b.total;
       out.push([b.store, b.date, b.time, b.cashier, b.no, b.type, b.sub, m2(b.rounding), m2(b.total)].join('|'));
@@ -308,12 +329,18 @@ tfoot td{font-weight:800}
       if (ps.some(p => p.blank)) warn('noMethod', 'Bills with no payment method in the export', `Bill ${b.no} (${b.store}, RM${m2(b.total)}) has no payment method — written as "Other" with a blank type.`, b.store);
       if (!ps.length && b.total !== 0) warn('noPay', 'Bills with no payment', `Bill ${b.no} (${b.store}) has no payment.`, b.store);
       let billPay = 0;
-      ps.forEach(p => { out.push([b.no, p.method, p.sub, m2(p.amt)].join('|')); billPay += p.amt; });
+      ps.forEach(p => {
+        out.push([b.no, p.method, p.sub, m2(p.amt)].join('|')); billPay += p.amt;
+        const t = p.sub ? `${p.method}|${p.sub}` : p.method;
+        if (!byPay.has(t)) byPay.set(t, { type: t, bills: 0, amount: 0, isNew: !p.known && !p.blank }); const bp = byPay.get(t); bp.bills++; bp.amount += p.amt;
+        if (!p.known && !p.blank) { if (!newPay.has(p.raw)) newPay.set(p.raw, { out: t, bills: 0, stores: new Set() }); const n = newPay.get(p.raw); n.bills++; n.stores.add(b.store); }
+      });
       payTotal += billPay;
       if (ps.length && Math.abs(billPay - b.total) > 0.005)
         warn('payDiff', "Bills whose payment doesn't match the total", `Bill ${b.no} (${b.store}): payment ${m2(billPay)} ≠ total ${m2(b.total)}.`, b.store);
     }
 
+    for (const [raw, n] of newPay) warn('newPay:' + raw, 'New payment type', `New payment type "${raw}" on ${n.bills} bill${n.bills > 1 ? 's' : ''} (${[...n.stores].sort().join(', ')}) — written as ${n.out}. Send it to be added to the payment list.`);
     const dates = [...new Set(B.map(b => b.date))].sort();
     const fileName = `${(dates[0] || 'unknown').replace(/-/g, '')}_SalesData_1.csv`;
     if (dates.length > 1) warn('dates', 'Dates', `The upload covers more than one date (${dates.join(', ')}); the file is named after the first.`);
@@ -323,6 +350,7 @@ tfoot td{font-weight:800}
       fileName,
       summary: { bills: B.length, outlets: storeOrder, dates, zeroBills,
         byOutlet: [...byOutlet.values()].map(o => ({ outlet: o.outlet, bills: o.bills, total: m2(o.total) })),
+        byPayment: [...byPay.values()].sort((a, b) => b.amount - a.amount).map(p => ({ type: p.type, bills: p.bills, amount: m2(p.amount), isNew: p.isNew })),
         itemLines: [...itemsByKey.values()].reduce((a, v) => a + v.length, 0),
         addOnLines: addOnCount, total: m2(total), itemTotal: m2(itemTotal), payTotal: m2(payTotal) },
       warnings: issues.list()
@@ -395,7 +423,7 @@ tfoot td{font-weight:800}
     return { roles, missing, ...convert(bills, items, pays, { itemsHaveStore: anyItems && itemsHaveStore, paysHaveStore: anyPays && paysHaveStore }) };
   }
 
-  const api = { convert, convertFiles, classify };
+  const api = { convert, convertFiles, classify, PAYMENTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SalesConvert = api;
 })(this);
 
@@ -488,6 +516,14 @@ tfoot td{font-weight:800}
     $('otable').innerHTML = s.byOutlet.map(() => '<tr><td></td><td></td><td></td></tr>').join('');
     [...$('otable').children].forEach((tr, i) => { const o = s.byOutlet[i]; tr.cells[0].textContent = o.outlet; tr.cells[1].textContent = o.bills; tr.cells[2].textContent = rm(o.total); });
     $('outlets').classList.toggle('show', s.byOutlet.length > 0);
+    $('ptable').innerHTML = s.byPayment.map(() => '<tr><td><span></span></td><td></td><td></td></tr>').join('');
+    [...$('ptable').children].forEach((tr, i) => {
+      const p = s.byPayment[i];
+      tr.cells[0].firstChild.textContent = p.type || '(blank)';
+      if (p.isNew) { const tag = document.createElement('span'); tag.className = 'newtag'; tag.textContent = 'new'; tr.cells[0].appendChild(tag); }
+      tr.cells[1].textContent = p.bills; tr.cells[2].textContent = rm(p.amount);
+    });
+    $('payments').classList.toggle('show', s.byPayment.length > 0);
     $('warns').classList.toggle('show', w.length > 0);
     $('preview').textContent = current.text.split('\r\n').slice(0, 40).join('\n');
   }

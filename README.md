@@ -22,6 +22,30 @@ Payment Level: sales no|method|sub method|amount
 
 Each bill is followed by its items, then its payment. Lines end with CRLF.
 
+## Payment types
+
+Every payment type the converter knows, and how it is written in the SalesData file. A type that is not on this list is flagged on the page as **new** and written as the portal gives it — send it over to be added.
+
+| Portal export | Written as (method \| sub method) |
+|---|---|
+| Other( GrabFood ) / Other( Grabfood ) | `Other\|Grabfood` |
+| Other( FoodPanda ) | `Other\|Foodpanda` |
+| Other( ShopeeFood ) | `Other\|ShopeeFood` |
+| Other( Easyeat ) | `Other\|Easyeat` |
+| Other( Card ) | `Other\|Card` |
+| Other( DuitNow QR ) | `Other\|DuitNow QR` |
+| Other( E-wallet ) | `Other\|E-wallet` |
+| Other( Catering ) | `Other\|Catering` |
+| Other( Complimentary ) | `Other\|Complimentary` |
+| Card() | `Card\|` |
+| Card(fpx) | `Card\|fpx` |
+| Card(mastercard) | `Card\|mastercard` |
+| Card(revenuemonster) | `Card\|revenuemonster` |
+| EWallet(Foodle) | `EWallet\|Foodle` |
+| cash | `Cash\|` |
+
+Grabfood and Foodpanda follow the spelling in the original SalesData sample. A bill with an amount but no payment method is written as `Other|` and flagged.
+
 ## Notes
 
 - Works with both versions of the portal export. The newer export (with `MGST Tax` columns) gives add-ons their own codes and names, e.g. `KFCV40 Grape Cream Soda (Set)`. With the older export, add-ons are labelled `Add-on: <main item>`.
