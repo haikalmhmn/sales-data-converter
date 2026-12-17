@@ -71,6 +71,12 @@ label.drop input{position:absolute;width:1px;height:1px;opacity:0}
 .verdict h2{font-size:clamp(22px,4vw,30px);color:var(--gray)}
 .verdict p{margin:4px 0 0;color:var(--mut)}
 .actions{display:flex;flex-wrap:wrap;gap:10px}
+.save{display:grid;gap:8px;min-width:min(100%,320px)}
+.save label{font-size:13px;color:var(--mut)}
+.fname{display:flex;align-items:stretch;border:2px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.fname:focus-within{border-color:var(--teal)}
+.fname input{flex:1;min-width:0;border:0;padding:0 12px;min-height:46px;font:inherit;font-size:16px;color:var(--gray);background:transparent;outline:none}
+.fname span{display:flex;align-items:center;padding:0 12px;background:var(--creme);color:var(--mut);border-left:1px solid var(--line)}
 .primary{background:var(--red);color:var(--creme)}
 .primary:hover{background:#D3141B}
 .secondary{background:transparent;border-color:var(--teal);color:var(--teal-ink)}
@@ -103,9 +109,13 @@ tfoot td{font-weight:800}
   <section id="result" aria-live="polite">
     <div class="verdict" id="verdict">
       <div><h2 id="vTitle"></h2><p id="vSub"></p></div>
-      <div class="actions">
-        <button class="primary" id="dl" type="button">Download file</button>
-        <button class="secondary" id="copy" type="button">Copy contents</button>
+      <div class="save">
+        <label for="fname">File name</label>
+        <div class="fname"><input id="fname" type="text" spellcheck="false" autocomplete="off"><span>.csv</span></div>
+        <div class="actions">
+          <button class="primary" id="dl" type="button">Download file</button>
+          <button class="secondary" id="copy" type="button">Copy contents</button>
+        </div>
       </div>
     </div>
     <p id="msg"></p>
@@ -342,7 +352,7 @@ tfoot td{font-weight:800}
 
     for (const [raw, n] of newPay) warn('newPay:' + raw, 'New payment type', `New payment type "${raw}" on ${n.bills} bill${n.bills > 1 ? 's' : ''} (${[...n.stores].sort().join(', ')}) — written as ${n.out}. Send it to be added to the payment list.`);
     const dates = [...new Set(B.map(b => b.date))].sort();
-    const fileName = `${(dates[0] || 'unknown').replace(/-/g, '')}_SalesData_1.csv`;
+    const fileName = `${(dates[0] || 'unknown').replace(/-/g, '')}_SalesData.csv`;
     if (dates.length > 1) warn('dates', 'Dates', `The upload covers more than one date (${dates.join(', ')}); the file is named after the first.`);
 
     return {
@@ -494,6 +504,12 @@ tfoot td{font-weight:800}
 
   function showMsg(t, bad) { $('msg').textContent = t; $('msg').style.color = bad ? 'var(--red)' : 'var(--teal-ink)'; if (!$('result').classList.contains('show')) { $('result').classList.add('show'); $('verdict').style.display = 'none'; } }
 
+  // The name typed in the box, cleaned of characters Windows doesn't allow; falls back to the default.
+  const outName = () => {
+    const v = $('fname').value.replace(/[\\/:*?"<>|]+/g, '').trim().replace(/\.csv$/i, '').replace(/[. ]+$/, '');
+    return (v || current.fileName.replace(/\.csv$/i, '')) + '.csv';
+  };
+
   const rm = v => 'RM' + Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   function run(r) {
@@ -502,7 +518,8 @@ tfoot td{font-weight:800}
     $('result').classList.add('show'); $('verdict').style.display = '';
     $('verdict').classList.toggle('bad', w.length > 0);
     $('vTitle').textContent = w.length ? `Converted, with ${w.length} thing${w.length > 1 ? 's' : ''} to check` : 'Converted — all totals match';
-    $('vSub').textContent = current.fileName;
+    $('vSub').textContent = `${s.dates.length ? 'Sales date ' + s.dates.join(', ') : ''}`;
+    $('fname').value = current.fileName.replace(/\.csv$/i, '');
     $('msg').textContent = '';
     const stats = [
       ['Date', s.dates.join(', ')], ['Outlet' + (s.outlets.length > 1 ? 's' : ''), s.outlets.length > 1 ? s.outlets.length : s.outlets[0].replace(/^Foodle - /, '')],
@@ -531,23 +548,23 @@ tfoot td{font-weight:800}
   $('dl').addEventListener('click', async () => {
     if (!current) return;
     if (downloads) {
-      try { await downloads.save({ filename: current.fileName, data: current.text }); showMsg('Saved ' + current.fileName); }
+      try { await downloads.save({ filename: outName(), data: current.text }); showMsg('Saved ' + outName()); }
       catch (e) { showMsg(e && e.code === 'declined' ? 'Download cancelled.' : 'Download is not available here — use “Copy contents” instead.', true); }
       return;
     }
     if (standalone) {
       const url = URL.createObjectURL(new Blob([current.text], { type: 'text/csv' }));
-      const a = document.createElement('a'); a.href = url; a.download = current.fileName;
+      const a = document.createElement('a'); a.href = url; a.download = outName();
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-      showMsg('Downloaded ' + current.fileName);
+      showMsg('Downloaded ' + outName());
       return;
     }
-    showMsg(`Download is not available in this view. Click “Copy contents”, paste into Notepad and save it as ${current.fileName}.`, true);
+    showMsg(`Download is not available in this view. Click “Copy contents”, paste into Notepad and save it as ${outName()}.`, true);
   });
 
   $('copy').addEventListener('click', async () => {
     if (!current) return;
-    try { await navigator.clipboard.writeText(current.text); showMsg(`Copied. Paste into Notepad and save as ${current.fileName} (Save as type: All files).`); }
+    try { await navigator.clipboard.writeText(current.text); showMsg(`Copied. Paste into Notepad and save as ${outName()} (Save as type: All files).`); }
     catch (e) { showMsg('Copy was blocked by the browser. Open the preview, select all and copy.', true); }
   });
 

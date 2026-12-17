@@ -8,7 +8,7 @@ Converts the portal's three **Tally Flat File** exports into one pipe-delimited 
 
 1. Export the **Tally Flat File Master** from the portal (one file with bills, items and payments for every outlet). The three separate Tally Flat Files still work too.
 2. Open the link above and drop the file in. With separate files, drop them all at once, in any order — the page works out which is which.
-3. Check that the totals match, then click **Download file**. It is named `YYYYMMDD_SalesData_1.csv` after the sales date.
+3. Check that the totals match. The file name is filled in from the sales date (`YYYYMMDD_SalesData`, e.g. `20261216_SalesData`) in the box above the button — change it there if needed (`.csv` is added automatically) — then click **Download file**.
 
 Everything runs in the browser: the sales files are never uploaded anywhere.
 
