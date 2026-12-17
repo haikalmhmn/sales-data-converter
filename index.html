@@ -54,6 +54,16 @@ label.drop input{position:absolute;width:1px;height:1px;opacity:0}
 .slot small{display:block;color:var(--mut);font-size:13px;overflow-wrap:anywhere;white-space:pre-line}
 .slot.ok{border-color:var(--teal);background:#F0FAF8}
 .slot.ok small{color:var(--teal-ink)}
+#progress{margin:16px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.ptop{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.ptop b{font-weight:500}
+.ptop span{font-weight:800;font-variant-numeric:tabular-nums;color:var(--teal-ink)}
+.pbar{height:14px;border-radius:999px;background:#EFE3D3;overflow:hidden;margin:10px 0 6px}
+.pbar i{display:block;height:100%;width:0;border-radius:999px;background:var(--teal);transition:width .25s ease}
+.pbar.busy i{background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.35) 0 10px,transparent 10px 20px);background-size:28px 28px;animation:stripes 1s linear infinite}
+@keyframes stripes{to{background-position:28px 0}}
+#progress small{color:var(--mut);font-size:13px}
+label.drop.working{opacity:.55;pointer-events:none}
 </style>
 <main><div class="wrap">
   <label class="drop" id="drop">
@@ -62,6 +72,11 @@ label.drop input{position:absolute;width:1px;height:1px;opacity:0}
     <input id="files" type="file" multiple accept=".xlsx,.xls,.csv">
   </label>
   <div class="slots" id="slots"></div>
+  <div id="progress" hidden>
+    <div class="ptop"><b id="pstage"></b><span id="ppct"></span></div>
+    <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="pbar"><i id="pfill"></i></div>
+    <small id="pdetail"></small>
+  </div>
 
 <style>
 #result{display:none;margin-top:28px}
@@ -83,7 +98,8 @@ label.drop input{position:absolute;width:1px;height:1px;opacity:0}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;margin:16px 0}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .stat span{display:block;font-size:13px;color:var(--mut)}
-.stat b{font-size:20px;font-weight:800;white-space:nowrap;color:var(--gray)}
+.stat b{font-size:20px;font-weight:800;color:var(--gray);overflow-wrap:anywhere}
+@media(min-width:640px){.stat.wide{grid-column:span 2}}
 #msg{min-height:1.5em;margin:10px 0 0;font-weight:500}
 #warns{background:#FDE8E8;border:1px solid var(--red);border-radius:12px;padding:12px 16px;margin:16px 0;display:none}
 #warns.show{display:block}
@@ -132,7 +148,7 @@ tfoot td{font-weight:800}
 <footer><div class="checker"></div></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script>
+<script id="convsrc">
 // Converts the three portal "Tally Flat File" exports into the pipe-delimited SalesData format.
 // Works in the browser (window.SalesConvert) and in Node (module.exports).
 (function (root) {
@@ -156,6 +172,7 @@ tfoot td{font-weight:800}
     'cash': 'Cash',
     'debitcard': 'Card',
     'ewallet(boost-alphypay)': 'E-Wallet',
+    'ewallet(duitnowqr)': 'E-Wallet',
     'ewallet(foodle)': 'E-Wallet',
     'ewallet(grabpay-alphypay)': 'E-Wallet',
     'ewallet(tngwallet-alphypay)': 'E-Wallet',
@@ -180,13 +197,23 @@ tfoot td{font-weight:800}
   const clean = v => str(v).replace(/[|\r\n]+/g, ' ');
 
   // Find a column by trying several header names (case/space-insensitive).
+  // Look a column up by any of several header names (case/space-insensitive). Rows from one sheet share the same
+  // headers, so the answer is remembered per header set instead of being worked out again for every cell.
+  const pickCache = new Map();
   function pick(row, names) {
+    for (const n of names) if (n in row) return row[n];             // exact header: the usual case
     const keys = Object.keys(row);
-    for (const n of names) {
-      const k = keys.find(k => k.replace(/\s+/g, ' ').trim().toLowerCase() === n.toLowerCase());
-      if (k !== undefined) return row[k];
+    const id = names.join('\u0001') + '\u0002' + keys.length + '\u0002' + keys[0];
+    let k = pickCache.get(id);
+    if (k === undefined) {
+      k = null;
+      for (const n of names) {
+        const f = keys.find(x => x.replace(/\s+/g, ' ').trim().toLowerCase() === n.toLowerCase());
+        if (f !== undefined) { k = f; break; }
+      }
+      pickCache.set(id, k);
     }
-    return undefined;
+    return k === null ? undefined : row[k];
   }
 
   function toIsoDate(v) {
@@ -322,7 +349,11 @@ tfoot td{font-weight:800}
 
     const byOutlet = new Map(storeOrder.map(s => [s, { outlet: s, bills: 0, total: 0 }]));
     const byPay = new Map(), newPay = new Map();
+    const prog = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    let done = 0;
     for (const b of B) {
+      if (prog && done % 500 === 0) prog(done, B.length);
+      done++;
       const o = byOutlet.get(b.store); o.bills++; o.total += b.total;
       out.push([b.store, b.date, b.time, b.cashier, b.no, b.type, b.sub, m2(b.rounding), m2(b.total)].join('|'));
       total += b.total;
@@ -363,14 +394,16 @@ tfoot td{font-weight:800}
     }
 
     for (const [raw, n] of newPay) warn('newPay:' + raw, 'Payment method not in the list', `Payment method "${raw}" on ${n.bills} bill${n.bills > 1 ? 's' : ''} (${[...n.stores].sort().join(', ')}) isn't in the payment list, so it's written unchanged as "${n.out}". Add it to the list.`);
+    if (prog) prog(B.length, B.length);
     const dates = [...new Set(B.map(b => b.date))].sort();
-    const fileName = `${(dates[0] || 'unknown').replace(/-/g, '')}_SalesData.csv`;
-    if (dates.length > 1) warn('dates', 'Dates', `The upload covers more than one date (${dates.join(', ')}); the file is named after the first.`);
+    const first = dates[0] || 'unknown', last = dates[dates.length - 1] || first;
+    const dateRange = first === last ? first : `${first} – ${last}`;
+    const fileName = (first === last ? first.replace(/-/g, '') : `${first.replace(/-/g, '')}-${last.replace(/-/g, '')}`) + '_SalesData.csv';
 
     return {
       text: out.join('\r\n') + '\r\n',
       fileName,
-      summary: { bills: B.length, outlets: storeOrder, dates, zeroBills,
+      summary: { bills: B.length, outlets: storeOrder, dates, dateRange, zeroBills,
         byOutlet: [...byOutlet.values()].map(o => ({ outlet: o.outlet, bills: o.bills, total: m2(o.total) })),
         byPayment: [...byPay.values()].sort((a, b) => (b.isNew - a.isNew) || b.amount - a.amount).map(p => ({ type: p.type, bills: p.bills, amount: m2(p.amount), isNew: p.isNew })),
         itemLines: [...itemsByKey.values()].reduce((a, v) => a + v.length, 0),
@@ -417,7 +450,7 @@ tfoot td{font-weight:800}
   }
 
   // files: [{ name, rows }] in any mix — 3 separate files, master (bills + payments) + items, or one combined file.
-  function convertFiles(files) {
+  function convertFiles(files, onProgress) {
     const bills = [], items = [], pays = [], seenBill = new Set();
     let itemsHaveStore = true, paysHaveStore = true, anyItems = false, anyPays = false;
     const roles = files.map(f => ({ name: f.name, ...classify(f.rows) }));
@@ -427,22 +460,22 @@ tfoot td{font-weight:800}
     };
     files.forEach((f, n) => {
       const r = roles[n];
-      if (r.items) { anyItems = true; itemsHaveStore = itemsHaveStore && r.store; items.push(...f.rows); }
+      if (r.items) { anyItems = true; itemsHaveStore = itemsHaveStore && r.store; for (const row of f.rows) items.push(row); }
       if (r.items && (r.bills || r.pays)) {                      // one combined file
         const c = collapseCombined(f.rows);
         if (r.bills) c.bills.forEach(addBill);
-        if (r.pays) { anyPays = true; paysHaveStore = paysHaveStore && r.store; pays.push(...c.pays); }
+        if (r.pays) { anyPays = true; paysHaveStore = paysHaveStore && r.store; for (const row of c.pays) pays.push(row); }
         return;
       }
       if (r.bills) f.rows.forEach(addBill);
-      if (r.pays) { anyPays = true; paysHaveStore = paysHaveStore && r.store; pays.push(...f.rows); }
+      if (r.pays) { anyPays = true; paysHaveStore = paysHaveStore && r.store; for (const row of f.rows) pays.push(row); }
     });
     const missing = [];
     if (!bills.length) missing.push('bills');
     if (!anyItems) missing.push('items');
     if (!anyPays) missing.push('payments');
     if (missing.length) return { roles, missing };
-    return { roles, missing, ...convert(bills, items, pays, { itemsHaveStore: anyItems && itemsHaveStore, paysHaveStore: anyPays && paysHaveStore }) };
+    return { roles, missing, ...convert(bills, items, pays, { itemsHaveStore: anyItems && itemsHaveStore, paysHaveStore: anyPays && paysHaveStore, onProgress }) };
   }
 
   const api = { convert, convertFiles, classify, PAYMENTS };
@@ -451,11 +484,35 @@ tfoot td{font-weight:800}
 
 </script>
 <script>
+// The file-reading and conversion engine. Runs inside a background worker (so the page stays responsive and can show
+// progress); if a worker can't start, the same code runs on the page instead.
+function makeEngine(XLSX, SC, post) {
+  const store = new Map();
+  return {
+    parse(id, name, buf) {
+      post({ type: 'stage', stage: 'open' });
+      const wb = XLSX.read(buf, { type: 'array' });
+      post({ type: 'stage', stage: 'rows' });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: true, defval: null });
+      const role = SC.classify(rows);
+      const sig = (role.bills ? 'B' : '') + (role.items ? 'I' : '') + (role.pays ? 'P' : '');
+      if (sig) store.set(id, { name, rows });
+      return { id, name, sig, role, count: rows.length };
+    },
+    drop(id) { store.delete(id); return true; },
+    convert(ids) {
+      const files = ids.map(i => store.get(i)).filter(Boolean);
+      return SC.convertFiles(files, (done, total) => post({ type: 'progress', done, total }));
+    }
+  };
+}
+</script>
+<script>
 {
   const $ = id => document.getElementById(id);
   const PARTS = [['bills', 'Bills'], ['items', 'Items'], ['pays', 'Payments']];
-  let pool = [];                                   // files currently loaded: { name, rows, sig, role }
-  let current = null, downloads = null;
+  let pool = [];                                   // files currently loaded: { id, name, sig, role, count } (rows stay in the engine)
+  let current = null, downloads = null, busy = false;
   const standalone = !(window.claude && typeof window.claude.use === 'function');
 
   if (!standalone) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
@@ -476,42 +533,135 @@ tfoot td{font-weight:800}
       const from = use.filter(f => f.role[key]);
       el.classList.toggle('ok', from.length > 0);
       el.querySelector('b').textContent = label;
-      el.querySelector('small').textContent = from.length ? from.map(f => `✓ ${f.name} — ${f.rows.length} rows`).join('\n') : 'Waiting for file';
+      el.querySelector('small').textContent = from.length ? from.map(f => `✓ ${f.name} — ${f.count.toLocaleString('en-MY')} rows`).join('\n') : 'Waiting for file';
     });
   }
 
-  async function readFile(file) {
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    return XLSX.utils.sheet_to_json(ws, { raw: true, defval: null });
+  // ---- progress bar ----
+  let t0 = 0, timer = null, pctNow = 0, onStage = null;
+  const fmtN = n => Number(n).toLocaleString('en-MY');
+  function prog(pct, stage, detail, striped) {
+    pctNow = Math.max(0, Math.min(100, pct));
+    $('progress').hidden = false;
+    $('pfill').style.width = pctNow.toFixed(1) + '%';
+    $('pbar').setAttribute('aria-valuenow', Math.round(pctNow));
+    $('pbar').classList.toggle('busy', !!striped);
+    $('ppct').textContent = Math.floor(pctNow) + '%';
+    if (stage !== undefined) $('pstage').textContent = stage;
+    if (detail !== undefined) $('pdetail').dataset.text = detail;
+    tickDetail();
+  }
+  function tickDetail() {
+    const s = Math.round((performance.now() - t0) / 1000);
+    $('pdetail').textContent = ($('pdetail').dataset.text || '') + (busy ? ` · ${s}s` : '');
+  }
+  function startProg() { t0 = performance.now(); clearInterval(timer); timer = setInterval(tickDetail, 1000); $('drop').classList.add('working'); }
+  function endProg(text) { clearInterval(timer); busy = false; $('drop').classList.remove('working'); prog(100, text, `Done in ${((performance.now() - t0) / 1000).toFixed(1)}s`, false); }
+
+  // ---- engine: background worker, or on the page if a worker can't start ----
+  const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+  let engine = null;
+  function onEngineMsg(m) {
+    if (m.type === 'stage' && onStage) onStage(m.stage);
+    if (m.type === 'progress' && onStage) onStage('match', m.done, m.total);
+  }
+  function startWorker() {
+    return new Promise((resolve, reject) => {
+      let w;
+      try {
+        const src = `importScripts(${JSON.stringify(XLSX_URL)});\n${$('convsrc').textContent}\n${makeEngine.toString()}\n` +
+          `const E = makeEngine(XLSX, self.SalesConvert, m => postMessage(m));\n` +
+          `onmessage = e => { const m = e.data; try { let r = m.op === 'ping' ? 'pong' : m.op === 'parse' ? E.parse(m.id, m.name, m.buf) : m.op === 'drop' ? E.drop(m.id) : E.convert(m.ids); postMessage({ type: 'done', req: m.req, result: r }); } catch (err) { postMessage({ type: 'error', req: m.req, message: String((err && err.message) || err) }); } };`;
+        w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      } catch (e) { reject(e); return; }
+      const waiting = new Map(); let n = 0;
+      w.onmessage = e => {
+        const m = e.data;
+        if (m.type === 'done' || m.type === 'error') { const p = waiting.get(m.req); waiting.delete(m.req); if (p) m.type === 'done' ? p.ok(m.result) : p.no(new Error(m.message)); }
+        else onEngineMsg(m);
+      };
+      const api = (op, data = {}, transfer = []) => new Promise((ok, no) => { const req = ++n; waiting.set(req, { ok, no }); w.postMessage({ op, req, ...data }, transfer); });
+      w.onerror = e => { e.preventDefault(); reject(new Error('worker failed')); for (const p of waiting.values()) p.no(new Error('worker failed')); waiting.clear(); };
+      const to = setTimeout(() => reject(new Error('worker timeout')), 15000);
+      api('ping').then(() => { clearTimeout(to); resolve({
+        parse: (id, name, buf) => api('parse', { id, name, buf }, [buf]),
+        drop: id => api('drop', { id }),
+        convert: ids => api('convert', { ids })
+      }); }, reject);
+    });
+  }
+  const tick = () => new Promise(r => setTimeout(r, 30));
+  async function getEngine() {
+    if (engine) return engine;
+    try { engine = await startWorker(); window.__engineMode = 'worker'; }
+    catch (e) {                                                  // fall back to running on the page
+      window.__engineMode = 'page';
+      const E = makeEngine(XLSX, SalesConvert, onEngineMsg);
+      engine = { parse: async (id, n, b) => { await tick(); return E.parse(id, n, b); }, drop: async id => E.drop(id), convert: async ids => { await tick(); return E.convert(ids); } };
+    }
+    return engine;
   }
 
+  function readWithProgress(file, from, to) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onprogress = e => { if (e.lengthComputable) prog(from + (to - from) * e.loaded / e.total, `Reading ${file.name}`, `${fmtN(Math.round(e.loaded / 1048576 * 10) / 10)} of ${fmtN(Math.round(file.size / 1048576 * 10) / 10)} MB`); };
+      fr.onload = () => resolve(fr.result); fr.onerror = () => reject(fr.error);
+      fr.readAsArrayBuffer(file);
+    });
+  }
+
+  let nextId = 0;
   async function handle(fileList) {
+    if (busy) { showMsg('Still working on the last upload — please wait for it to finish.', true); return; }
     if (typeof XLSX === 'undefined') { showMsg('The file reader did not load. Check the internet connection and reload the page.', true); return; }
-    const unknown = [];
-    for (const file of fileList) {
-      try {
-        const rows = await readFile(file);
-        const role = SalesConvert.classify(rows);
-        const sig = (role.bills ? 'B' : '') + (role.items ? 'I' : '') + (role.pays ? 'P' : '');
-        if (!sig) { unknown.push(file.name); continue; }
+    busy = true; startProg(); $('msg').textContent = '';
+    const files = [...fileList], unknown = [];
+    const share = 70 / files.length;                            // reading files: 0–70%, matching bills: 70–100%
+    try {
+      const eng = await getEngine();
+      for (let k = 0; k < files.length; k++) {
+        const file = files[k], base = k * share;
+        const buf = await readWithProgress(file, base, base + share * 0.15);
+        let slow = null;
+        onStage = st => {
+          if (st === 'open') {                                    // can't be measured from inside the spreadsheet reader, so estimate from file size
+            prog(base + share * 0.2, `Opening ${file.name}`, 'Opening the spreadsheet — the slowest step for big files', true);
+            const t1 = performance.now(), expect = Math.max(1.5, file.size / 1048576 * 0.15) * 1000;
+            clearInterval(slow); slow = setInterval(() => prog(base + share * (0.2 + 0.55 * (1 - Math.exp(-(performance.now() - t1) / expect))), undefined, undefined, true), 300);
+          }
+          if (st === 'rows') { clearInterval(slow); prog(base + share * 0.8, `Reading rows in ${file.name}`, 'Turning the sheet into rows', true); }
+        };
+        let info;
+        try { info = await eng.parse(++nextId, file.name, buf); } catch (e) { info = null; } finally { clearInterval(slow); }
+        if (!info || !info.sig) { unknown.push(file.name); continue; }
         // A new file replaces any loaded file of the same kind; a full master replaces everything.
-        pool = sig === 'BIP' ? [] : pool.filter(f => f.sig !== sig && f.sig !== 'BIP');
-        pool.push({ name: file.name, rows, sig, role });
-      } catch (e) { unknown.push(file.name); }
-    }
-    drawSlots();
-    if (unknown.length) showMsg(`Not recognised as a Tally Flat File: ${unknown.join(', ')}`, true);
-    if (!pool.length) return;
-    const r = SalesConvert.convertFiles(chosen());
-    if (r.missing.length) {
-      if (!unknown.length) showMsg(r.missing.includes('items') && !r.missing.includes('bills')
-        ? 'This file has bills and payments but no item lines. Add the items file (Tally Flat File 2), or use the Tally Flat File Master that includes items.'
-        : `Still needed: ${r.missing.join(' and ')}.`);
-      return;
-    }
-    run(r);
+        const gone = info.sig === 'BIP' ? pool : pool.filter(f => f.sig === info.sig || f.sig === 'BIP');
+        for (const f of gone) eng.drop(f.id);
+        pool = pool.filter(f => !gone.includes(f));
+        pool.push(info);
+        drawSlots();
+      }
+      drawSlots();
+      if (unknown.length) showMsg(`Not recognised as a Tally Flat File: ${unknown.join(', ')}`, true);
+      if (!pool.length) { $('progress').hidden = true; return; }
+      onStage = (st, done, total) => { if (st === 'match') prog(70 + 30 * (total ? done / total : 0), 'Matching bills, items and payments', `${fmtN(done)} of ${fmtN(total)} bills`); };
+      prog(70, 'Matching bills, items and payments', 'Starting…');
+      const r = await eng.convert(chosen().map(f => f.id));
+      onStage = null;
+      if (r.missing.length) {
+        endProg('Waiting for more files');
+        if (!unknown.length) showMsg(r.missing.includes('items') && !r.missing.includes('bills')
+          ? 'This file has bills and payments but no item lines. Add the items file (Tally Flat File 2), or use the Tally Flat File Master that includes items.'
+          : `Still needed: ${r.missing.join(' and ')}.`);
+        return;
+      }
+      endProg(`Converted ${fmtN(r.summary.bills)} bills`);
+      run(r);
+    } catch (e) {
+      clearInterval(timer); $('progress').hidden = true;
+      showMsg('Something went wrong while reading the file: ' + ((e && e.message) || e), true);
+    } finally { busy = false; onStage = null; $('drop').classList.remove('working'); }
   }
 
   function showMsg(t, bad) { $('msg').textContent = t; $('msg').style.color = bad ? 'var(--red)' : 'var(--teal-ink)'; if (!$('result').classList.contains('show')) { $('result').classList.add('show'); $('verdict').style.display = 'none'; } }
@@ -530,27 +680,27 @@ tfoot td{font-weight:800}
     $('result').classList.add('show'); $('verdict').style.display = '';
     $('verdict').classList.toggle('bad', w.length > 0);
     $('vTitle').textContent = w.length ? `Converted, with ${w.length} thing${w.length > 1 ? 's' : ''} to check` : 'Converted — all totals match';
-    $('vSub').textContent = `${s.dates.length ? 'Sales date ' + s.dates.join(', ') : ''}`;
+    $('vSub').textContent = s.dates.length ? (s.dates.length > 1 ? `Sales dates ${s.dateRange} (${s.dates.length} days)` : `Sales date ${s.dateRange}`) : '';
     $('fname').value = current.fileName.replace(/\.csv$/i, '');
     $('msg').textContent = '';
     const stats = [
-      ['Date', s.dates.join(', ')], ['Outlet' + (s.outlets.length > 1 ? 's' : ''), s.outlets.length > 1 ? s.outlets.length : s.outlets[0].replace(/^Foodle - /, '')],
-      ['Bills', s.bills], ['Item lines', s.itemLines], ['Bill total', rm(s.total)], ['Items total (before rounding)', rm(s.itemTotal)], ['Payments total', rm(s.payTotal)]
+      [s.dates.length > 1 ? 'Dates' : 'Date', s.dateRange], ['Outlet' + (s.outlets.length > 1 ? 's' : ''), s.outlets.length > 1 ? s.outlets.length : s.outlets[0].replace(/^Foodle - /, '')],
+      ['Bills', fmtN(s.bills)], ['Item lines', fmtN(s.itemLines)], ['Bill total', rm(s.total)], ['Items total (before rounding)', rm(s.itemTotal)], ['Payments total', rm(s.payTotal)]
     ];
-    $('stats').innerHTML = stats.map(() => '<div class="stat"><span></span><b></b></div>').join('');
+    $('stats').innerHTML = stats.map((x, i) => `<div class="stat${i === 0 && s.dates.length > 1 ? ' wide' : ''}"><span></span><b></b></div>`).join('');
     [...$('stats').children].forEach((el, i) => { el.querySelector('span').textContent = stats[i][0]; el.querySelector('b').textContent = stats[i][1]; });
     const shown = w.slice(0, 50);
     $('wlist').innerHTML = shown.map(() => '<li></li>').join('') + (w.length > 50 ? '<li></li>' : '');
     [...$('wlist').children].forEach((li, i) => li.textContent = i < 50 ? shown[i] : `…and ${w.length - 50} more.`);
     $('otable').innerHTML = s.byOutlet.map(() => '<tr><td></td><td></td><td></td></tr>').join('');
-    [...$('otable').children].forEach((tr, i) => { const o = s.byOutlet[i]; tr.cells[0].textContent = o.outlet; tr.cells[1].textContent = o.bills; tr.cells[2].textContent = rm(o.total); });
+    [...$('otable').children].forEach((tr, i) => { const o = s.byOutlet[i]; tr.cells[0].textContent = o.outlet; tr.cells[1].textContent = fmtN(o.bills); tr.cells[2].textContent = rm(o.total); });
     $('outlets').classList.toggle('show', s.byOutlet.length > 0);
     $('ptable').innerHTML = s.byPayment.map(() => '<tr><td><span></span></td><td></td><td></td></tr>').join('');
     [...$('ptable').children].forEach((tr, i) => {
       const p = s.byPayment[i];
       tr.cells[0].firstChild.textContent = p.type || '(blank)';
       if (p.isNew) { tr.classList.add('unmatched'); const tag = document.createElement('span'); tag.className = 'newtag'; tag.textContent = 'not in list'; tr.cells[0].appendChild(tag); }
-      tr.cells[1].textContent = p.bills; tr.cells[2].textContent = rm(p.amount);
+      tr.cells[1].textContent = fmtN(p.bills); tr.cells[2].textContent = rm(p.amount);
     });
     $('payments').classList.toggle('show', s.byPayment.length > 0);
     $('warns').classList.toggle('show', w.length > 0);

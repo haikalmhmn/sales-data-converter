@@ -8,7 +8,7 @@ Converts the portal's three **Tally Flat File** exports into one pipe-delimited 
 
 1. Export the **Tally Flat File Master** from the portal (one file with bills, items and payments for every outlet). The three separate Tally Flat Files still work too.
 2. Open the link above and drop the file in. With separate files, drop them all at once, in any order — the page works out which is which.
-3. Check that the totals match. The file name is filled in from the sales date (`YYYYMMDD_SalesData`, e.g. `20261216_SalesData`) in the box above the button — change it there if needed (`.csv` is added automatically) — then click **Download file**.
+3. Watch the progress bar, then check that the totals match. The file name is filled in from the sales date (`YYYYMMDD_SalesData`, e.g. `20261216_SalesData`; for several days the date range, e.g. `20261201-20261216_SalesData`) in the box above the button — change it there if needed (`.csv` is added automatically) — then click **Download file**.
 
 Everything runs in the browser: the sales files are never uploaded anywhere.
 
@@ -37,6 +37,7 @@ Every payment method in the system is grouped under one name. The grouped name i
 | Cash | `Cash` |
 | Debitcard | `Card` |
 | EWallet(Boost-ALPHYPAY) | `E-Wallet` |
+| EWallet(DUITNOWQR) | `E-Wallet` |
 | EWallet(Foodle) | `E-Wallet` |
 | EWallet(GrabPay-ALPHYPAY) | `E-Wallet` |
 | EWallet(TNGWallet-ALPHYPAY) | `E-Wallet` |
@@ -59,6 +60,7 @@ A payment method that is not on this list is written unchanged and **highlighted
 ## Notes
 
 - Works with both versions of the portal export. The newer export (with `MGST Tax` columns) gives add-ons their own codes and names, e.g. `KFCV40 Grape Cream Soda (Set)`. With the older export, add-ons are labelled `Add-on: <main item>`.
+- Big files are read in a background worker so the page stays responsive, with a progress bar (reading → opening the spreadsheet → matching bills). Tested with 16 days × 10 outlets: 88,496 rows, 17,168 bills in under 10 seconds.
 - Built for full-day uploads: thousands of rows across many outlets in one go (tested with 12 outlets, 1,728 bills, 8,796 item lines in under a second). Outlets are written A–Z, bills by time within each outlet, and the page shows a per-outlet bill count and total.
 - In the Master file the portal puts each bill's total and rounding on one of its item rows (RM0 on the others); the converter adds them up per bill. RM0 bills with no payment get no payment line.
 - Bills with an amount but no payment method in the export are flagged on the page.
