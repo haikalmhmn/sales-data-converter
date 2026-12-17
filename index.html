@@ -110,8 +110,9 @@ label.drop.working{opacity:.55;pointer-events:none}
 .ihead b{font-weight:800}
 .icount{display:inline-block;min-width:28px;text-align:center;padding:1px 9px;border-radius:999px;background:var(--red);color:var(--creme);font-size:13px;font-weight:500}
 .inote,.iwhere{font-size:14px;color:#7A2A2D;margin-top:2px}
-.ilist{margin:8px 0 0;padding:0 0 0 22px;max-height:220px;overflow:auto;font-variant-numeric:tabular-nums}
-.ilist li{padding:2px 0}
+.ilist{margin:8px 0 0;padding:0 4px 0 0;list-style:none;counter-reset:n;max-height:220px;overflow:auto;font-variant-numeric:tabular-nums}
+.ilist li{counter-increment:n;display:grid;grid-template-columns:var(--numw,3ch) minmax(0,1fr);column-gap:8px;padding:2px 0}
+.ilist li::before{content:counter(n) ".";text-align:right;color:#7A2A2D}
 details{margin-top:16px}
 summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center;color:var(--teal-ink)}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:13px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre}
@@ -705,6 +706,7 @@ function makeEngine(XLSX, SC, post) {
       el.querySelector('.iwhere').textContent = g.outlets.length ? 'Outlets: ' + g.outlets.join(', ') : '';
       el.querySelector('.iwhere').hidden = !g.outlets.length;
       const ol = el.querySelector('.ilist'), frag = document.createDocumentFragment();
+      ol.style.setProperty('--numw', (String(g.items.length).length + 1) + 'ch');     // number column fits the longest number
       for (const it of g.items) { const li = document.createElement('li'); li.textContent = it; frag.appendChild(li); }
       ol.appendChild(frag);
     });
