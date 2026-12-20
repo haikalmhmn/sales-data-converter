@@ -9,6 +9,7 @@
 <meta name="claude:search" content="A Foodle-branded converter tool that turns the three portal Tally Flat File sales exports (bills, items, payments) into a single pipe-delimited SalesData file. Drop the files in, check the totals and warnings, and download or copy the converted file. Red header with the cream Foodle logo, checker bands, cream background and teal accents.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://haikalmhmn.github.io/foodle-tools/assets/shell.css">
+<script src="https://haikalmhmn.github.io/foodle-tools/assets/shell.js"></script>
 <style>
 /* Foodle CI: Tasty Teal, Yummy Red, Crispy Creme, Pepper Gray; Core Sans M (fallback Exo 2) */
 :root{color-scheme:light;--teal:#1DBBAF;--teal-ink:#0F7F77;--red:#EC1C24;--creme:#FFF1E0;--gray:#414042;--panel:#FFFAF3;--line:#EBD9C2;--mut:#6E6A6B}
@@ -169,6 +170,20 @@ table{font-size:13px}
 th,td{padding:8px 12px}
 th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
 .note{font-size:13px;margin-top:20px}
+/* Dark mode (switch in the top bar, shared with every Foodle tool) */
+:root[data-theme="dark"]{--creme:#2B2A2C;--panel:#414042;--gray:#FFF1E0;--line:#58565B;--mut:#CFC7BC;--teal-ink:#61CFC7}
+:root[data-theme="dark"] label.drop.over{background:#1E4B47}
+:root[data-theme="dark"] .slot.ok{background:#1E4B47}
+:root[data-theme="dark"] .pbar{background:#353436}
+:root[data-theme="dark"] .fname{background:#353436;border-color:#66646A}
+:root[data-theme="dark"] .fname span{background:#2B2A2C}
+:root[data-theme="dark"] .secondary{background:transparent}
+:root[data-theme="dark"] .secondary:hover{background:#4D4B50}
+:root[data-theme="dark"] #warns{background:#4A2A2C;border-color:#F26066}
+:root[data-theme="dark"] .igroup{border-color:#6B3A3D}
+:root[data-theme="dark"] .inote,:root[data-theme="dark"] .iwhere,:root[data-theme="dark"] .ilist li::before{color:#F8BBBD}
+:root[data-theme="dark"] tr.unmatched td{background:#5E2427;color:#FFF1E0}
+.icount,.newtag{color:#FFF1E0}
 </style>
 
   <section id="result" aria-live="polite">
@@ -195,7 +210,6 @@ th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
 </div></main>
 <footer class="fx-foot" id="fx-foot"></footer>
 </div></div></div>
-<script src="https://haikalmhmn.github.io/foodle-tools/assets/shell.js"></script>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script id="convsrc">
