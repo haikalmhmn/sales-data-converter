@@ -6,19 +6,93 @@
 <title>Sales Data Converter · Foodle Tools</title>
 <meta name="claude:search" content="A Foodle-branded converter tool that turns the three portal Tally Flat File sales exports (bills, items, payments) into a single pipe-delimited SalesData file. Drop the files in, check the totals and warnings, and download or copy the converted file. Red header with the cream Foodle logo, checker bands, cream background and teal accents.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://haikalmhmn.github.io/foodle-tools/assets/shell.css?v=20261222a">
-<script src="https://haikalmhmn.github.io/foodle-tools/assets/shell.js?v=20261222a"></script>
+<link rel="stylesheet" href="https://haikalmhmn.github.io/foodle-tools/assets/shell.css?v=20261223a">
+<script src="https://haikalmhmn.github.io/foodle-tools/assets/shell.js?v=20261223a"></script>
 <style>
-/* Foodle CI: Tasty Teal, Yummy Red, Crispy Creme, Pepper Gray; Core Sans M (fallback Exo 2) */
-:root{color-scheme:light;--teal:#1DBBAF;--teal-ink:#0F7F77;--red:#EC1C24;--creme:#FFF1E0;--gray:#414042;--panel:#FFFAF3;--line:#EBD9C2;--mut:#6E6A6B}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--creme);color:var(--gray);font:16px/1.55 "Core Sans M","CoreSansM","Exo 2",system-ui,sans-serif;font-weight:400;overflow-x:clip}
-h1,h2{line-height:1.05;margin:0;font-weight:800}
-button{font:inherit;font-weight:500;min-height:46px;padding:0 22px;border-radius:12px;border:2px solid transparent;cursor:pointer}
-button:focus-visible,label.drop:focus-within{outline:3px solid var(--gray);outline-offset:2px}
-.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
-.checker{height:24px;background:conic-gradient(var(--c1) 25%,var(--c2) 0 50%,var(--c1) 0 75%,var(--c2) 0) 0 0/24px 24px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Sales Data Converter. Colours, buttons and page parts come from the hub's shared look (assets/shell.css). */
+.sd{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;--bad:#B3141B}
+:root[data-theme="dark"] .sd{--bad:#FFB0B0}
+.sd [hidden]{display:none!important}
+.sd h2{margin:0;font-size:20px;line-height:1.25;font-weight:800}
+.sd h3{margin:0;font-size:15px;line-height:1.35;font-weight:700}
+.panel{background:var(--fx-surface);border-radius:var(--fx-r-card);padding:18px 20px}
+
+/* Drop area: large at first, one slim row once the files are in */
+.drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:200px;padding:24px;text-align:center;border:2px dashed var(--fx-teal);border-radius:var(--fx-r-card);background:var(--fx-surface);cursor:pointer;transition:background-color .15s}
+.drop:hover{background:var(--fx-field)}
+.drop.over{background:#DDF5F2}
+:root[data-theme="dark"] .drop.over{background:#1E4B47}
+.drop:has(input:focus-visible){outline:2px solid var(--fx-teal);outline-offset:3px}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop-t{display:grid;gap:4px;min-width:0}
+.drop-t b{font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.drop-t span{font-size:13px;color:var(--fx-soft);max-width:72ch;text-wrap:balance}
+.drop.done{flex-direction:row;justify-content:space-between;min-height:0;padding:12px 20px;text-align:left;border:0}
+.drop.done .drop-t{display:block}
+.drop.done .drop-t b{font-size:14px;margin-right:8px}
+.drop.done .fx-btn{flex:none}
+.drop.over.done{box-shadow:0 0 0 2px var(--fx-teal)}
+.drop.working{opacity:.55;pointer-events:none}
+
+/* Only while some of the three files are still missing */
+.slots{list-style:none;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px 24px}
+.slots b{display:block;font-size:14px;font-weight:700}
+.slots span{display:block;font-size:13px;color:var(--fx-soft);overflow-wrap:anywhere;white-space:pre-line}
+.slots .ok span{color:var(--fx-teal-text)}
+
+.ptop{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.ptop span{font-variant-numeric:tabular-nums}
+.pbar{height:8px;border-radius:4px;background:var(--fx-line);overflow:hidden;margin:10px 0 8px}
+.pbar i{display:block;height:100%;width:0;border-radius:4px;background:var(--fx-teal);transition:width .25s ease}
+.pbar.busy i{background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.35) 0 10px,transparent 10px 20px);background-size:28px 28px;animation:stripes 1s linear infinite}
+@keyframes stripes{to{background-position:28px 0}}
+#progress small{color:var(--fx-soft);font-size:13px}
+
+.say{margin:0;font-size:14px;font-weight:600;color:var(--fx-teal-text)}
+.say:empty{display:none}
+.say.bad{color:var(--bad)}
+
+#result{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.verdict{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+.verdict p{margin:4px 0 0;font-size:13px;color:var(--fx-soft)}
+.verdict .say{flex:1 1 100%;margin:0;font-size:13px;color:var(--fx-teal-text)}
+.verdict .say.bad{color:var(--bad)}
+.save{display:flex;flex-wrap:wrap;gap:10px}
+.fname{display:flex;align-items:stretch;height:36px;border:1px solid var(--fx-field-line);border-radius:var(--fx-r-ctl);background:var(--fx-field);overflow:hidden}
+.fname:focus-within{border-color:var(--fx-teal);outline:2px solid var(--fx-teal);outline-offset:1px}
+.fname input{width:210px;min-width:0;border:0;padding:0 12px;font:14px var(--fx-font);color:var(--fx-text);background:transparent;outline:none}
+.fname span{display:flex;align-items:center;padding:0 10px;font-size:13px;background:var(--fx-hover);color:var(--fx-soft)}
+
+.problems{display:grid;grid-template-columns:minmax(0,1fr);gap:26px}
+.problems p{margin:8px 0 0;font-size:13px;color:var(--fx-soft)}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:26px 48px;align-items:start}
+.totals p{margin:-10px 0 0;grid-column:1/-1;font-size:13px;color:var(--fx-soft)}
+.scroll{overflow:auto;max-height:420px;margin-top:8px}
+.problems .scroll{max-height:320px}
+.sd table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.sd th,.sd td{padding:8px 16px 8px 0;text-align:left;border-bottom:1px solid var(--fx-line);vertical-align:top}
+.sd th:last-child,.sd td:last-child{padding-right:4px}
+.sd th{position:sticky;top:0;background:var(--fx-surface);color:var(--fx-soft);font-size:12px;font-weight:600;white-space:nowrap;border-bottom-color:var(--fx-field-line)}
+.sd .n{text-align:right;white-space:nowrap}
+.sd td.diff{color:var(--bad);font-weight:700}
+.sd tbody tr:last-child td{border-bottom:0}
+.sd tfoot td{font-weight:700;border-top:1px solid var(--fx-field-line);border-bottom:0}
+.newtag{margin-left:8px;font-weight:600;color:var(--bad);white-space:nowrap}
+
+.sd summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--fx-teal-text);padding:8px 0;border-radius:4px}
+.sd summary:focus-visible{outline:2px solid var(--fx-teal);outline-offset:2px}
+.sd pre{margin:8px 0 0;background:var(--fx-surface);border-radius:10px;padding:14px;font-size:12px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre}
+.note{margin:0;font-size:13px;color:var(--fx-soft);max-width:80ch}
+@media (max-width:640px){
+  .drop.done{padding:12px 16px;gap:12px}
+  .drop.done .drop-t b{display:block;margin:0}
+  .panel{padding:16px}
+  .sd th,.sd td{padding-right:10px}
+  .newtag{display:block;margin:0}
+  .save,.fname{width:100%}
+  .fname input{flex:1;font-size:16px}
+}
+@media (prefers-reduced-motion:reduce){.pbar i,.drop{transition:none}.pbar.busy i{animation:none}}
 </style>
 <link rel="icon" type="image/png" href="https://haikalmhmn.github.io/foodle-tools/assets/favicon.png?v=2">
 <link rel="apple-touch-icon" href="https://haikalmhmn.github.io/foodle-tools/assets/apple-touch-icon.png?v=2">
@@ -32,182 +106,40 @@ button:focus-visible,label.drop:focus-within{outline:3px solid var(--gray);outli
 <div class="fx-page">
 <header class="fx-head"><div>
   <h1 class="fx-h1">Sales Data Converter</h1>
-  <p class="fx-lead">Turns the portal's Tally Flat File export into one SalesData file (bills, items and payments in the pipe-delimited format). Everything runs in your browser: the files are never uploaded anywhere.</p>
+  <p class="fx-lead">Turns the Tally Flat File from the portal into one SalesData file. Your files stay on this computer.</p>
 </div></header>
 
-<style>
-main{padding:28px 0 40px}
-label.drop{display:grid;place-items:center;text-align:center;gap:8px;min-height:210px;padding:28px;border:3px dashed var(--teal);border-radius:18px;background:var(--panel);cursor:pointer;transition:background .15s}
-label.drop.over{background:#E3F6F4}
-label.drop strong{font-size:23px;font-weight:800;color:var(--teal-ink)}
-label.drop span{color:var(--mut)}
-label.drop input{position:absolute;width:1px;height:1px;opacity:0}
-.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:16px 0 0}
-.slot{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.slot b{display:block;font-size:14px;font-weight:500}
-.slot small{display:block;color:var(--mut);font-size:13px;overflow-wrap:anywhere;white-space:pre-line}
-.slot.ok{border-color:var(--teal);background:#F0FAF8}
-.slot.ok small{color:var(--teal-ink)}
-#progress{margin:16px 0 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.ptop{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.ptop b{font-weight:500}
-.ptop span{font-weight:800;font-variant-numeric:tabular-nums;color:var(--teal-ink)}
-.pbar{height:14px;border-radius:999px;background:#EFE3D3;overflow:hidden;margin:10px 0 6px}
-.pbar i{display:block;height:100%;width:0;border-radius:999px;background:var(--teal);transition:width .25s ease}
-.pbar.busy i{background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.35) 0 10px,transparent 10px 20px);background-size:28px 28px;animation:stripes 1s linear infinite}
-@keyframes stripes{to{background-position:28px 0}}
-#progress small{color:var(--mut);font-size:13px}
-label.drop.working{opacity:.55;pointer-events:none}
-</style>
-<main><div class="wrap">
+<main class="sd">
   <label class="drop" id="drop">
-    <strong>Drop the Tally Flat File Master here</strong>
-    <span>or click to choose it — .xlsx or .csv. The three separate Tally Flat Files work too: drop them all at once and the tool works out which is which.</span>
+    <span class="drop-t"><b id="dropT"></b> <span id="dropS"></span></span>
+    <span class="fx-btn fx-btn-secondary" id="dropB"></span>
     <input id="files" type="file" multiple accept=".xlsx,.xls,.csv">
   </label>
-  <div class="slots" id="slots"></div>
-  <div id="progress" hidden>
+  <ul class="slots panel" id="slots" hidden></ul>
+  <div class="panel" id="progress" hidden>
     <div class="ptop"><b id="pstage"></b><span id="ppct"></span></div>
-    <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="pbar"><i id="pfill"></i></div>
+    <div class="pbar" role="progressbar" aria-label="Converting" aria-valuemin="0" aria-valuemax="100" id="pbar"><i id="pfill"></i></div>
     <small id="pdetail"></small>
   </div>
+  <p class="say" id="msg" role="status"></p>
 
-<style>
-#result{display:none;margin-top:28px}
-#result.show{display:block}
-.verdict{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-left:10px solid var(--teal);border-radius:14px;padding:20px 22px}
-.verdict.bad{border-left-color:var(--red)}
-.verdict h2{font-size:clamp(22px,4vw,30px);color:var(--gray)}
-.verdict p{margin:4px 0 0;color:var(--mut)}
-.actions{display:flex;flex-wrap:wrap;gap:10px}
-.save{display:grid;gap:8px;min-width:min(100%,320px)}
-.save label{font-size:13px;color:var(--mut)}
-.fname{display:flex;align-items:stretch;border:2px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
-.fname:focus-within{border-color:var(--teal)}
-.fname input{flex:1;min-width:0;border:0;padding:0 12px;min-height:46px;font:inherit;font-size:16px;color:var(--gray);background:transparent;outline:none}
-.fname span{display:flex;align-items:center;padding:0 12px;background:var(--creme);color:var(--mut);border-left:1px solid var(--line)}
-.primary{background:var(--red);color:var(--creme)}
-.primary:hover{background:#D3141B}
-.secondary{background:transparent;border-color:var(--teal);color:var(--teal-ink)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;margin:16px 0}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.stat span{display:block;font-size:13px;color:var(--mut)}
-.stat b{font-size:20px;font-weight:800;color:var(--gray);overflow-wrap:anywhere}
-@media(min-width:640px){.stat.wide{grid-column:span 2}}
-#msg{min-height:1.5em;margin:10px 0 0;font-weight:500}
-#warns{background:#FDE8E8;border:1px solid var(--red);border-radius:12px;padding:12px 16px;margin:16px 0;display:none}
-#warns.show{display:block}
-#warns h3{margin:0 0 4px;font-size:18px;font-weight:800}
-.igroup{padding:12px 0;border-top:1px solid #F3B8BA}
-.igroup:first-of-type{border-top:0}
-.ihead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
-.ihead b{font-weight:800}
-.icount{display:inline-block;min-width:28px;text-align:center;padding:1px 9px;border-radius:999px;background:var(--red);color:var(--creme);font-size:13px;font-weight:500}
-.inote,.iwhere{font-size:14px;color:#7A2A2D;margin-top:2px}
-.ilist{margin:8px 0 0;padding:0 4px 0 0;list-style:none;counter-reset:n;max-height:220px;overflow:auto;font-variant-numeric:tabular-nums}
-.ilist li{counter-increment:n;display:grid;grid-template-columns:var(--numw,3ch) minmax(0,1fr);column-gap:8px;padding:2px 0}
-.ilist li::before{content:counter(n) ".";text-align:right;color:#7A2A2D}
-details{margin-top:16px}
-summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center;color:var(--teal-ink)}
-pre{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:13px;line-height:1.5;max-height:420px;overflow:auto;white-space:pre}
-.note{color:var(--mut);font-size:14px;margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
-footer .checker{--c1:var(--teal);--c2:var(--creme)}
-#outlets,#payments{display:none;margin:16px 0}
-#outlets.show,#payments.show{display:block}
-#outlets h3,#payments h3{margin:0 0 8px;font-size:18px;font-weight:800}
-.newtag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--red);color:var(--creme);font-size:12px;font-weight:500}
-tr.unmatched td{background:#FDE0E0;color:#8E0F14;font-weight:500}
-.scroll{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-table{border-collapse:collapse;width:100%;font-size:15px}
-th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line)}
-th{position:sticky;top:0;background:var(--teal);color:#fff;font-weight:500}
-td:nth-child(n+2),th:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
-tbody tr:last-child td{border-bottom:0}
-tfoot td{font-weight:800}
-/* Foodle Tools shared look (matches the Tools Hub) */
-:root{--teal-ink:#0B6E67;--line:#F8BBBD;--mut:#6E6C70;--panel:#FFFAF3}
-body.fx{font:14px/1.5 var(--fx-font)}
-.wrap{max-width:none;margin:0;padding:0}
-main{padding:0}
-h1,h2{line-height:1.2}
-button{min-height:36px;padding:0 14px;border-radius:8px;border-width:1px;font:700 13px/1 var(--fx-font)}
-button:focus-visible,label.drop:focus-within{outline:2px solid var(--fx-ink);outline-offset:2px}
-.primary{background:var(--fx-teal);color:var(--fx-ink)}
-.primary:hover{background:var(--fx-teal-hover)}
-.secondary{background:#fff;border-color:var(--fx-teal);color:var(--fx-teal-text)}
-.secondary:hover{background:#EEF9F8}
-label.drop{min-height:170px;padding:24px;border:2px dashed var(--fx-teal);border-radius:14px;gap:6px}
-label.drop strong{font-size:17px;font-weight:700}
-label.drop span{font-size:13px;max-width:70ch}
-.slots{gap:12px}
-.slot{border-radius:10px;padding:10px 12px}
-.slot b{font-size:13px;font-weight:600}
-.slot small{font-size:12px}
-#progress{border-radius:14px;padding:12px 14px}
-.ptop b{font-size:13px;font-weight:600}
-.pbar{height:10px}
-#progress small{font-size:12px}
-#result{margin-top:20px}
-.verdict{border-radius:14px;border-left-width:6px;padding:16px 18px}
-.verdict h2{font-size:20px;font-weight:800}
-.verdict p{font-size:13px}
-.save label{font-size:12px}
-.fname{border:1px solid #C9C3BC;border-radius:8px}
-.fname input{min-height:36px;font-size:14px}
-.stats{gap:12px;margin:14px 0}
-.stat{border-radius:10px;padding:10px 12px}
-.stat span{font-size:12px}
-.stat b{font-size:18px}
-#msg{font-size:13px}
-#warns{border-radius:10px;padding:12px 14px}
-#warns h3,#outlets h3,#payments h3{font-size:16px;font-weight:700}
-.icount,.newtag{font-size:12px}
-.inote,.iwhere{font-size:13px}
-summary{min-height:40px;font-weight:600;font-size:13px}
-pre{border-radius:10px;font-size:12px}
-.scroll{border-radius:10px}
-table{font-size:13px}
-th,td{padding:8px 12px}
-th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
-.note{font-size:13px;margin-top:20px}
-/* Dark mode (switch in the top bar, shared with every Foodle tool) */
-:root[data-theme="dark"]{--creme:#2B2A2C;--panel:#414042;--gray:#FFF1E0;--line:#58565B;--mut:#CFC7BC;--teal-ink:#61CFC7}
-:root[data-theme="dark"] label.drop.over{background:#1E4B47}
-:root[data-theme="dark"] .slot.ok{background:#1E4B47}
-:root[data-theme="dark"] .pbar{background:#353436}
-:root[data-theme="dark"] .fname{background:#353436;border-color:#66646A}
-:root[data-theme="dark"] .fname span{background:#2B2A2C}
-:root[data-theme="dark"] .secondary{background:transparent}
-:root[data-theme="dark"] .secondary:hover{background:#4D4B50}
-:root[data-theme="dark"] #warns{background:#4A2A2C;border-color:#F26066}
-:root[data-theme="dark"] .igroup{border-color:#6B3A3D}
-:root[data-theme="dark"] .inote,:root[data-theme="dark"] .iwhere,:root[data-theme="dark"] .ilist li::before{color:#F8BBBD}
-:root[data-theme="dark"] tr.unmatched td{background:#5E2427;color:#FFF1E0}
-.icount,.newtag{color:#FFF1E0}
-</style>
-
-  <section id="result" aria-live="polite">
-    <div class="verdict" id="verdict">
-      <div><h2 id="vTitle"></h2><p id="vSub"></p></div>
+  <section id="result" hidden>
+    <div class="panel verdict">
+      <div role="status"><h2 id="vTitle"></h2><p id="vSub"></p></div>
       <div class="save">
-        <label for="fname">File name</label>
-        <div class="fname"><input id="fname" type="text" spellcheck="false" autocomplete="off"><span>.csv</span></div>
-        <div class="actions">
-          <button class="primary" id="dl" type="button">Download file</button>
-          <button class="secondary" id="copy" type="button">Copy contents</button>
-        </div>
+        <div class="fname"><input id="fname" type="text" spellcheck="false" autocomplete="off" aria-label="File name"><span>.csv</span></div>
+        <button class="fx-btn fx-btn-primary" id="dl" type="button">Download file</button>
+        <button class="fx-btn fx-btn-secondary" id="copy" type="button">Copy contents</button>
       </div>
+      <p class="say" id="saved" role="status"></p>
     </div>
-    <p id="msg"></p>
-    <div class="stats" id="stats"></div>
-    <div id="warns"><h3>Check these</h3><div id="igroups"></div></div>
-    <div id="outlets"><h3>By outlet</h3><div class="scroll"><table><thead><tr><th>Outlet</th><th>Bills</th><th>Total</th></tr></thead><tbody id="otable"></tbody></table></div></div>
-    <div id="payments"><h3>By payment type</h3><div class="scroll"><table><thead><tr><th>Written as</th><th>Bills</th><th>Amount</th></tr></thead><tbody id="ptable"></tbody></table></div></div>
-    <details><summary>Preview the first 40 lines</summary><pre id="preview"></pre></details>
+    <div class="panel problems" id="problems"></div>
+    <div class="panel totals" id="totals"></div>
+    <details><summary>See the first 40 lines of the file</summary><pre id="preview" tabindex="0"></pre></details>
   </section>
 
-  <p class="note">Accepts the Tally Flat File Master (one file with bills, items and payments for every outlet) or the three separate Tally Flat Files. Works with both versions of the portal export. With the newer export, add-ons (sauces, drinks, packaging) come through with their own codes and names. With the older export, which doesn't name add-ons, they're labelled “Add-on: …” after the main item. Totals are the same either way.</p>
-</div></main>
+  <p class="note">You can use the Tally Flat File Master, with every outlet in one file, or the three separate Tally Flat Files. Old and new portal exports both work. The old export doesn't name add-ons, so they show as “Add-on:” and the main item. The totals are the same either way.</p>
+</main>
 <footer class="fx-foot" id="fx-foot"></footer>
 </div></div></div>
 
@@ -258,7 +190,6 @@ th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
   const str = v => (v === null || v === undefined) ? '' : String(v).trim();
   const num = v => { const n = parseFloat(str(v).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
   const m2 = v => { const r = Math.round((num(v) + Number.EPSILON) * 100) / 100; return (Object.is(r, -0) ? 0 : r).toFixed(2); };
-  const rmS = v => 'RM' + Number(m2(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const clean = v => str(v).replace(/[|\r\n]+/g, ' ');
 
   // Find a column by trying several header names (case/space-insensitive).
@@ -318,23 +249,19 @@ th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
 
 
 
-  // Problems are collected by type, so the page can show one heading per type with a line for each bill underneath.
+  // Problems are collected by type, one row of figures for each bill. The page turns each type into a small table.
   function makeIssues() {
     const kinds = new Map();
-    const add = (kind, title, item, store, note) => {
-      if (!kinds.has(kind)) kinds.set(kind, { kind, title, note: note || '', items: [], stores: new Set() });
-      const k = kinds.get(kind); if (item !== null) k.items.push(item); if (store) k.stores.add(store);
-    };
-    const groups = () => [...kinds.values()].map(k => ({ kind: k.kind, title: k.title, note: k.note, count: k.items.length, outlets: [...k.stores].sort(), items: k.items }));
-    const list = () => groups().map(g => `${g.title}: ${g.count}.${g.outlets.length ? ' Outlets: ' + g.outlets.join(', ') + '.' : ''} ${g.items.slice(0, 3).join(' · ')}${g.count > 3 ? ' …' : ''}`);
-    return { add, list, groups };
+    const add = (kind, row) => { if (!kinds.has(kind)) kinds.set(kind, []); kinds.get(kind).push(row); };
+    const groups = () => [...kinds].map(([kind, rows]) => ({ kind, rows }));
+    return { add, groups };
   }
 
   // bills, items, payments: arrays of row objects keyed by the portal's column headers.
   // itemsHaveStore / paysHaveStore: those rows carry an outlet, so they can be matched by outlet + sales no.
   function convert(bills, items, payments, opts = {}) {
     const issues = makeIssues();
-    const warn = (kind, title, item, store, note) => issues.add(kind, title, item, store, note);
+    const warn = issues.add;
     const B = bills.map((r, i) => ({
       i,
       store: clean(pick(r, ['Store', 'Outlet', 'Outlet Name'])),
@@ -365,7 +292,7 @@ th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
     B.forEach(b => { const k = (opts.itemsHaveStore && opts.paysHaveStore) ? key(b.store, b.no) : b.no; if (!seen.has(k)) seen.set(k, []); seen.get(k).push(b.store); });
     for (const [k, stores] of seen) if (stores.length > 1) {
       const no = k.split('\u0001').pop();
-      warn('dup', 'Sales numbers used on more than one bill', `Sales no ${no} — ${stores.length} bills — ${[...new Set(stores)].join(', ')}`, stores[0], "Their items and payments can't be told apart.");
+      warn('dup', { no, bills: stores.length, outlets: [...new Set(stores)] });
     }
 
     const itemsByKey = new Map(), paysByKey = new Map();
@@ -402,8 +329,8 @@ th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
     const out = [...HEADER];
     let addOnCount = 0, total = 0, itemTotal = 0, payTotal = 0, zeroBills = 0;
     const billIKeys = new Set(B.map(billIKey)), billPKeys = new Set(B.map(billPKey));
-    for (const [k, v] of itemsByKey) if (!billIKeys.has(k)) warn('orphanItem', 'Items with no matching bill', `Sales no ${v[0].no} — ${v.length} item line${v.length > 1 ? 's' : ''}`, '', 'Skipped: not in the file.');
-    for (const k of paysByKey.keys()) if (!billPKeys.has(k)) warn('orphanPay', 'Payments with no matching bill', `Sales no ${k.split('\u0001').pop()}`, '', 'Skipped: not in the file.');
+    for (const [k, v] of itemsByKey) if (!billIKeys.has(k)) warn('orphanItem', { no: v[0].no, lines: v.length });
+    for (const [k, v] of paysByKey) if (!billPKeys.has(k)) warn('orphanPay', { no: k.split('\u0001').pop(), paid: v.reduce((a, p) => a + p.amt, 0) });
 
     const byOutlet = new Map(storeOrder.map(s => [s, { outlet: s, bills: 0, total: 0 }]));
     const byPay = new Map(), newPay = new Map();
@@ -417,7 +344,7 @@ th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
       total += b.total;
       if (b.total === 0) zeroBills++;
       const its = itemsByKey.get(billIKey(b)) || [];
-      if (!its.length && b.total !== 0) warn('noItems', 'Bills with no items', `Bill ${b.no} — ${b.store} — ${rmS(b.total)}`, b.store, 'The bill is written with no item lines.');
+      if (!its.length && b.total !== 0) warn('noItems', { no: b.no, outlet: b.store, total: b.total });
       let billItems = 0;
       its.forEach((it, k) => {
         let { code, name, qty } = it;
@@ -435,39 +362,36 @@ th{background:var(--fx-teal);color:var(--fx-ink);font-weight:700}
       });
       itemTotal += billItems;
       if (its.length && Math.abs(billItems + b.rounding - b.total) > 0.005)
-        warn('itemDiff', "Bills whose items don't add up to the total", `Bill ${b.no} — ${b.store} — items ${rmS(billItems)} + rounding ${rmS(b.rounding)} ≠ total ${rmS(b.total)}`, b.store);
+        warn('itemDiff', { no: b.no, outlet: b.store, items: billItems, rounding: b.rounding, total: b.total });
       const ps = paysByKey.get(billPKey(b)) || [];
-      if (ps.some(p => p.blank)) warn('noMethod', 'Bills with no payment method in the export', `Bill ${b.no} — ${b.store} — ${rmS(b.total)}`, b.store, 'Written as "Other". Fix the payment method in the portal.');
-      if (!ps.length && b.total !== 0) warn('noPay', 'Bills with no payment', `Bill ${b.no} — ${b.store} — ${rmS(b.total)}`, b.store, 'The bill is written with no payment line.');
+      if (ps.some(p => p.blank)) warn('noMethod', { no: b.no, outlet: b.store, total: b.total });
+      if (!ps.length && b.total !== 0) warn('noPay', { no: b.no, outlet: b.store, total: b.total });
       let billPay = 0;
       ps.forEach(p => {
         out.push([b.no, p.method, p.sub, m2(p.amt)].join('|')); billPay += p.amt;
         const t = p.sub ? `${p.method}|${p.sub}` : p.method;
         if (!byPay.has(t)) byPay.set(t, { type: t, bills: 0, amount: 0, isNew: !p.known && !p.blank }); const bp = byPay.get(t); bp.bills++; bp.amount += p.amt;
-        if (!p.known && !p.blank) { if (!newPay.has(p.raw)) newPay.set(p.raw, { out: t, bills: 0, stores: new Set() }); const n = newPay.get(p.raw); n.bills++; n.stores.add(b.store); }
+        if (!p.known && !p.blank) { if (!newPay.has(p.raw)) newPay.set(p.raw, { bills: 0, amount: 0, stores: new Set() }); const n = newPay.get(p.raw); n.bills++; n.amount += p.amt; n.stores.add(b.store); }
       });
       payTotal += billPay;
       if (ps.length && Math.abs(billPay - b.total) > 0.005)
-        warn('payDiff', "Bills whose payment doesn't match the total", `Bill ${b.no} — ${b.store} — payment ${rmS(billPay)} ≠ total ${rmS(b.total)}`, b.store);
+        warn('payDiff', { no: b.no, outlet: b.store, paid: billPay, total: b.total });
     }
 
-    for (const [raw, n] of newPay) warn('newPay', 'Payment methods not in the list', `"${raw}" — ${n.bills} bill${n.bills > 1 ? 's' : ''} — ${[...n.stores].sort().join(', ')}`, '', 'Written unchanged. Add them to the payment list.');
-    for (const n of newPay.values()) for (const st of n.stores) issues.add('newPay', '', null, st);
+    for (const [raw, n] of newPay) warn('newPay', { type: raw, outlets: [...n.stores].sort(), bills: n.bills, amount: n.amount });
     if (prog) prog(B.length, B.length);
     const dates = [...new Set(B.map(b => b.date))].sort();
     const first = dates[0] || 'unknown', last = dates[dates.length - 1] || first;
-    const dateRange = first === last ? first : `${first} – ${last}`;
     const fileName = (first === last ? first.replace(/-/g, '') : `${first.replace(/-/g, '')}-${last.replace(/-/g, '')}`) + '_SalesData.csv';
 
     return {
       text: out.join('\r\n') + '\r\n',
       fileName,
-      summary: { bills: B.length, outlets: storeOrder, dates, dateRange, zeroBills,
+      summary: { bills: B.length, outlets: storeOrder, dates, zeroBills,
         byOutlet: [...byOutlet.values()].map(o => ({ outlet: o.outlet, bills: o.bills, total: m2(o.total) })),
         byPayment: [...byPay.values()].sort((a, b) => (b.isNew - a.isNew) || b.amount - a.amount).map(p => ({ type: p.type, bills: p.bills, amount: m2(p.amount), isNew: p.isNew })),
         itemLines: [...itemsByKey.values()].reduce((a, v) => a + v.length, 0),
         addOnLines: addOnCount, total: m2(total), itemTotal: m2(itemTotal), payTotal: m2(payTotal) },
-      warnings: issues.list(),
       issues: issues.groups()
     };
   }
@@ -577,6 +501,10 @@ function makeEngine(XLSX, SC, post) {
 
   if (!standalone) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
 
+  const fmtN = n => Number(n).toLocaleString('en-MY');
+  const plural = (n, word) => `${fmtN(n)} ${word}${Number(n) === 1 ? '' : 's'}`;
+  function make(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
+
   // Which files to convert: a full master file wins; a bills + payments master replaces separate bills / payments files.
   function chosen() {
     const full = pool.find(f => f.sig === 'BIP');
@@ -585,21 +513,27 @@ function makeEngine(XLSX, SC, post) {
     return bp ? pool.filter(f => f === bp || !/^[BP]$/.test(f.sig)) : pool;
   }
 
-  function drawSlots() {
+  const names = list => [...new Set(list.map(f => f.name))].join(', ');
+  // The drop area is large until the files are converted, then one slim row that names them.
+  function drawDrop(done) {
+    $('drop').classList.toggle('done', !!done);
+    $('dropT').textContent = done ? names(chosen()) : 'Drop the Tally Flat File Master here';
+    $('dropS').textContent = done ? 'Bills, items and payments found' : 'or click to choose it (.xlsx or .csv). If you have three separate files, drop them in together.';
+    $('dropB').textContent = done ? 'Use another file' : 'Choose a file';
+  }
+  // With separate files, show which of the three are in and which are still needed.
+  function drawSlots(show) {
     const use = chosen();
-    $('slots').innerHTML = PARTS.map(() => '<div class="slot"><b></b><small></small></div>').join('');
-    [...$('slots').children].forEach((el, i) => {
-      const [key, label] = PARTS[i];
-      const from = use.filter(f => f.role[key]);
-      el.classList.toggle('ok', from.length > 0);
-      el.querySelector('b').textContent = label;
-      el.querySelector('small').textContent = from.length ? from.map(f => `✓ ${f.name} — ${f.count.toLocaleString('en-MY')} rows`).join('\n') : 'Waiting for file';
-    });
+    $('slots').hidden = !show;
+    $('slots').replaceChildren(...PARTS.map(([key, label]) => {
+      const from = use.filter(f => f.role[key]), li = make('li', from.length ? 'ok' : '');
+      li.append(make('b', '', label), make('span', '', from.length ? from.map(f => `${f.name}, ${plural(f.count, 'row')}`).join('\n') : 'Still needed'));
+      return li;
+    }));
   }
 
   // ---- progress bar ----
   let t0 = 0, timer = null, pctNow = 0, onStage = null;
-  const fmtN = n => Number(n).toLocaleString('en-MY');
   function prog(pct, stage, detail, striped) {
     pctNow = Math.max(0, Math.min(100, pct));
     $('progress').hidden = false;
@@ -613,10 +547,10 @@ function makeEngine(XLSX, SC, post) {
   }
   function tickDetail() {
     const s = Math.round((performance.now() - t0) / 1000);
-    $('pdetail').textContent = ($('pdetail').dataset.text || '') + (busy ? ` · ${s}s` : '');
+    $('pdetail').textContent = ($('pdetail').dataset.text || '') + (busy ? `, ${plural(s, 'second')} so far` : '');
   }
   function startProg() { t0 = performance.now(); clearInterval(timer); timer = setInterval(tickDetail, 1000); $('drop').classList.add('working'); }
-  function endProg(text) { clearInterval(timer); busy = false; $('drop').classList.remove('working'); prog(100, text, `Done in ${((performance.now() - t0) / 1000).toFixed(1)}s`, false); }
+  function endProg() { clearInterval(timer); busy = false; $('drop').classList.remove('working'); $('progress').hidden = true; }
 
   // ---- engine: background worker, or on the page if a worker can't start ----
   const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
@@ -673,9 +607,9 @@ function makeEngine(XLSX, SC, post) {
 
   let nextId = 0;
   async function handle(fileList) {
-    if (busy) { showMsg('Still working on the last upload — please wait for it to finish.', true); return; }
+    if (busy) { showMsg('Still converting the last file. Wait for it to finish, then try again.', true); return; }
     if (typeof XLSX === 'undefined') { showMsg('The file reader did not load. Check the internet connection and reload the page.', true); return; }
-    busy = true; startProg(); $('msg').textContent = '';
+    busy = true; startProg(); showMsg('');
     const files = [...fileList], unknown = [];
     const share = 70 / files.length;                            // reading files: 0–70%, matching bills: 70–100%
     try {
@@ -686,11 +620,11 @@ function makeEngine(XLSX, SC, post) {
         let slow = null;
         onStage = st => {
           if (st === 'open') {                                    // can't be measured from inside the spreadsheet reader, so estimate from file size
-            prog(base + share * 0.2, `Opening ${file.name}`, 'Opening the spreadsheet — the slowest step for big files', true);
+            prog(base + share * 0.2, `Opening ${file.name}`, 'Opening the spreadsheet. Big files take longest here', true);
             const t1 = performance.now(), expect = Math.max(1.5, file.size / 1048576 * 0.15) * 1000;
             clearInterval(slow); slow = setInterval(() => prog(base + share * (0.2 + 0.55 * (1 - Math.exp(-(performance.now() - t1) / expect))), undefined, undefined, true), 300);
           }
-          if (st === 'rows') { clearInterval(slow); prog(base + share * 0.8, `Reading rows in ${file.name}`, 'Turning the sheet into rows', true); }
+          if (st === 'rows') { clearInterval(slow); prog(base + share * 0.8, `Reading rows in ${file.name}`, 'Reading the sheet', true); }
         };
         let info;
         try { info = await eng.parse(++nextId, file.name, buf); } catch (e) { info = null; } finally { clearInterval(slow); }
@@ -700,31 +634,32 @@ function makeEngine(XLSX, SC, post) {
         for (const f of gone) eng.drop(f.id);
         pool = pool.filter(f => !gone.includes(f));
         pool.push(info);
-        drawSlots();
       }
-      drawSlots();
-      if (unknown.length) showMsg(`Not recognised as a Tally Flat File: ${unknown.join(', ')}`, true);
-      if (!pool.length) { $('progress').hidden = true; return; }
+      if (unknown.length) showMsg(`${unknown.join(', ')} ${unknown.length > 1 ? 'are not Tally Flat Files' : 'is not a Tally Flat File'}. Export the Tally Flat File Master from the portal and try again.`, true);
+      if (!pool.length || unknown.length === files.length) { endProg(); return; }
       onStage = (st, done, total) => { if (st === 'match') prog(70 + 30 * (total ? done / total : 0), 'Matching bills, items and payments', `${fmtN(done)} of ${fmtN(total)} bills`); };
-      prog(70, 'Matching bills, items and payments', 'Starting…');
+      prog(70, 'Matching bills, items and payments', 'Starting');
       const r = await eng.convert(chosen().map(f => f.id));
       onStage = null;
       if (r.missing.length) {
-        endProg('Waiting for more files');
-        if (!unknown.length) showMsg(r.missing.includes('items') && !r.missing.includes('bills')
-          ? 'This file has bills and payments but no item lines. Add the items file (Tally Flat File 2), or use the Tally Flat File Master that includes items.'
-          : `Still needed: ${r.missing.join(' and ')}.`);
+        endProg();
+        current = null; $('result').hidden = true; drawDrop(false); drawSlots(true);
+        if (!unknown.length) showMsg(r.missing.join() === 'items' && chosen().length === 1
+          ? 'This file has bills and payments but no items. Add the items file (Tally Flat File 2), or use a Tally Flat File Master that includes items.'
+          : `Add the ${r.missing.join(' and ')} file${r.missing.length > 1 ? 's' : ''} to finish.`);
         return;
       }
-      endProg(`Converted ${fmtN(r.summary.bills)} bills`);
+      endProg(); drawDrop(true); drawSlots(false);
       run(r);
     } catch (e) {
-      clearInterval(timer); $('progress').hidden = true;
-      showMsg('Something went wrong while reading the file: ' + ((e && e.message) || e), true);
+      endProg();
+      showMsg('The file could not be read. Export it from the portal again, then try once more. (' + ((e && e.message) || e) + ')', true);
     } finally { busy = false; onStage = null; $('drop').classList.remove('working'); }
   }
 
-  function showMsg(t, bad) { $('msg').textContent = t; $('msg').style.color = bad ? 'var(--red)' : 'var(--teal-ink)'; if (!$('result').classList.contains('show')) { $('result').classList.add('show'); $('verdict').style.display = 'none'; } }
+  function say(id, t, bad) { $(id).textContent = t; $(id).classList.toggle('bad', !!bad); }
+  const showMsg = (t, bad) => say('msg', t, bad);      // about the files dropped in
+  const saveMsg = (t, bad) => say('saved', t, bad);    // about the download or copy, beside those buttons
 
   // The name typed in the box, cleaned of characters Windows doesn't allow; falls back to the default.
   const outName = () => {
@@ -734,73 +669,87 @@ function makeEngine(XLSX, SC, post) {
 
   const rm = v => 'RM' + Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const niceDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); return m && MONTHS[m[2] - 1] ? `${+m[3]} ${MONTHS[m[2] - 1]} ${m[1]}` : d; };
+  const oneOrMore = (n, one, more) => n === 1 ? `1 ${one}` : `${fmtN(n)} ${more}`;
+  const short = list => list.map(o => o.replace(/^Foodle - /, '')).join(', ');
+
+  // Columns: [heading, what to show, class]
+  const BILL = ['Bill', x => x.no], OUTLET = ['Outlet', x => short([x.outlet])], TOTAL = ['Bill total', x => rm(x.total), 'n'];
+  const PROBLEMS = {
+    dup: { title: n => oneOrMore(n, 'sales number used on more than one bill', 'sales numbers used on more than one bill'), note: () => "Their items and payments can't be told apart. Check these bills in the portal.",
+      cols: () => [['Sales number', x => x.no], ['Outlets', x => short(x.outlets)], ['Bills', x => fmtN(x.bills), 'n']] },
+    orphanItem: { title: n => oneOrMore(n, 'sales number has items but no bill', 'sales numbers have items but no bill'), note: () => 'These items are left out of the file.',
+      cols: () => [['Sales number', x => x.no], ['Item lines', x => fmtN(x.lines), 'n']] },
+    orphanPay: { title: n => oneOrMore(n, 'sales number has a payment but no bill', 'sales numbers have a payment but no bill'), note: () => 'These payments are left out of the file.',
+      cols: () => [['Sales number', x => x.no], ['Payment', x => rm(x.paid), 'n']] },
+    noItems: { title: n => oneOrMore(n, 'bill with no items', 'bills with no items'), note: n => n === 1 ? 'The bill is in the file, without item lines.' : 'The bills are in the file, without item lines.', cols: () => [BILL, OUTLET, TOTAL] },
+    itemDiff: { title: n => oneOrMore(n, "bill where the items don't add up to the total", "bills where the items don't add up to the total"),
+      cols: rows => [BILL, OUTLET, ['Items', x => rm(x.items), 'n'], ...(rows.some(x => x.rounding) ? [['Rounding', x => rm(x.rounding), 'n']] : []), TOTAL, ['Difference', x => rm(x.total - x.items - x.rounding), 'n diff']] },
+    noMethod: { title: n => oneOrMore(n, 'bill with no payment method', 'bills with no payment method'), note: () => 'Written as “Other” in the file. Fix the payment method in the portal.', cols: () => [BILL, OUTLET, TOTAL] },
+    noPay: { title: n => oneOrMore(n, 'bill with no payment', 'bills with no payment'), note: n => n === 1 ? 'The bill is in the file, without a payment line.' : 'The bills are in the file, without a payment line.', cols: () => [BILL, OUTLET, TOTAL] },
+    payDiff: { title: n => oneOrMore(n, "bill where the payment doesn't match the total", "bills where the payment doesn't match the total"),
+      cols: () => [BILL, OUTLET, ['Payment', x => rm(x.paid), 'n'], TOTAL, ['Difference', x => rm(x.total - x.paid), 'n diff']] },
+    newPay: { title: n => oneOrMore(n, "payment type that isn't on the list yet", "payment types that aren't on the list yet"), note: n => n === 1 ? 'It stays in the file as it is. Ask IT to add it to the payment list.' : 'They stay in the file as they are. Ask IT to add them to the payment list.',
+      cols: () => [['Payment type', x => x.type], ['Outlets', x => short(x.outlets)], ['Bills', x => fmtN(x.bills), 'n'], ['Amount', x => rm(x.amount), 'n']] }
+  };
+
+  function table(cols, rows, foot) {
+    const box = make('div', 'scroll'), t = make('table');
+    const line = (cell, values) => { const tr = make('tr'); cols.forEach((c, i) => { const el = make(cell, c[2] || ''); el.append(values[i]); tr.append(el); }); return tr; };
+    const head = make('thead'), body = make('tbody');
+    head.append(line('th', cols.map(c => c[0])));
+    body.append(...rows.map(x => line('td', cols.map(c => c[1](x)))));
+    t.append(head, body);
+    if (foot) { const f = make('tfoot'); f.append(line('td', foot)); t.append(f); }
+    box.tabIndex = 0; box.append(t); return box;
+  }
+  function block(title, ...parts) { const d = make('div'); d.append(make('h3', '', title), ...parts); return d; }
+
   function run(r) {
     current = r;
-    const s = current.summary, w = current.warnings;
-    $('result').classList.add('show'); $('verdict').style.display = '';
-    $('verdict').classList.toggle('bad', (current.issues || []).length > 0);
-    const nIssues = (current.issues || []).length;
-    $('vTitle').textContent = nIssues ? `Converted, with ${nIssues} type${nIssues > 1 ? 's' : ''} of issue to check` : 'Converted — all totals match';
-    $('vSub').textContent = s.dates.length ? (s.dates.length > 1 ? `Sales dates ${s.dateRange} (${s.dates.length} days)` : `Sales date ${s.dateRange}`) : '';
-    $('fname').value = current.fileName.replace(/\.csv$/i, '');
-    $('msg').textContent = '';
-    const stats = [
-      [s.dates.length > 1 ? 'Dates' : 'Date', s.dateRange], ['Outlet' + (s.outlets.length > 1 ? 's' : ''), s.outlets.length > 1 ? s.outlets.length : s.outlets[0].replace(/^Foodle - /, '')],
-      ['Bills', fmtN(s.bills)], ['Item lines', fmtN(s.itemLines)], ['Bill total', rm(s.total)], ['Items total (before rounding)', rm(s.itemTotal)], ['Payments total', rm(s.payTotal)]
-    ];
-    $('stats').innerHTML = stats.map((x, i) => `<div class="stat${i === 0 && s.dates.length > 1 ? ' wide' : ''}"><span></span><b></b></div>`).join('');
-    [...$('stats').children].forEach((el, i) => { el.querySelector('span').textContent = stats[i][0]; el.querySelector('b').textContent = stats[i][1]; });
-    const groups = current.issues || [];
-    $('igroups').innerHTML = groups.map(() => '<div class="igroup"><div class="ihead"><b></b><span class="icount"></span></div><div class="inote"></div><div class="iwhere"></div><ol class="ilist"></ol></div>').join('');
-    [...$('igroups').children].forEach((el, i) => {
-      const g = groups[i];
-      el.querySelector('b').textContent = g.title;
-      el.querySelector('.icount').textContent = fmtN(g.count);
-      el.querySelector('.inote').textContent = g.note;
-      el.querySelector('.inote').hidden = !g.note;
-      el.querySelector('.iwhere').textContent = g.outlets.length ? 'Outlets: ' + g.outlets.join(', ') : '';
-      el.querySelector('.iwhere').hidden = !g.outlets.length;
-      const ol = el.querySelector('.ilist'), frag = document.createDocumentFragment();
-      ol.style.setProperty('--numw', (String(g.items.length).length + 1) + 'ch');     // number column fits the longest number
-      for (const it of g.items) { const li = document.createElement('li'); li.textContent = it; frag.appendChild(li); }
-      ol.appendChild(frag);
-    });
-    $('otable').innerHTML = s.byOutlet.map(() => '<tr><td></td><td></td><td></td></tr>').join('');
-    [...$('otable').children].forEach((tr, i) => { const o = s.byOutlet[i]; tr.cells[0].textContent = o.outlet; tr.cells[1].textContent = fmtN(o.bills); tr.cells[2].textContent = rm(o.total); });
-    $('outlets').classList.toggle('show', s.byOutlet.length > 0);
-    $('ptable').innerHTML = s.byPayment.map(() => '<tr><td><span></span></td><td></td><td></td></tr>').join('');
-    [...$('ptable').children].forEach((tr, i) => {
-      const p = s.byPayment[i];
-      tr.cells[0].firstChild.textContent = p.type || '(blank)';
-      if (p.isNew) { tr.classList.add('unmatched'); const tag = document.createElement('span'); tag.className = 'newtag'; tag.textContent = 'not in list'; tr.cells[0].appendChild(tag); }
-      tr.cells[1].textContent = fmtN(p.bills); tr.cells[2].textContent = rm(p.amount);
-    });
-    $('payments').classList.toggle('show', s.byPayment.length > 0);
-    $('warns').classList.toggle('show', (current.issues || []).length > 0);
-    $('preview').textContent = current.text.split('\r\n').slice(0, 40).join('\n');
+    const s = r.summary, d = s.dates, n = r.issues.length;
+    $('result').hidden = false; saveMsg('');
+    $('vTitle').textContent = `${plural(s.bills, 'bill')} converted. ${n ? `${plural(n, 'thing')} to check first.` : 'All totals match.'}`;
+    $('vSub').textContent = [d.length > 1 ? `${niceDate(d[0])} to ${niceDate(d[d.length - 1])}` : niceDate(d[0] || ''), s.outlets.length === 1 ? s.outlets[0] : plural(s.outlets.length, 'outlet'), plural(s.itemLines, 'item line')].filter(Boolean).join(', ');
+    $('fname').value = r.fileName.replace(/\.csv$/i, '');
+
+    $('problems').hidden = !n;
+    $('problems').replaceChildren(...r.issues.map(g => {
+      const p = PROBLEMS[g.kind], note = p.note && p.note(g.rows.length);
+      return block(p.title(g.rows.length), table(p.cols(g.rows), g.rows), ...(note ? [make('p', '', note)] : []));
+    }));
+
+    const payType = p => { const el = make('span', '', p.type || '(blank)'); if (p.isNew) el.append(make('span', 'newtag', 'not on the list')); return el; };
+    $('totals').replaceChildren(
+      block('Totals by outlet', table([['Outlet', o => o.outlet], ['Bills', o => fmtN(o.bills), 'n'], ['Bill total', o => rm(o.total), 'n']], s.byOutlet, s.byOutlet.length > 1 ? ['All outlets', fmtN(s.bills), rm(s.total)] : null)),
+      block('Totals by payment type', table([['Payment type', payType], ['Bills', p => fmtN(p.bills), 'n'], ['Amount', p => rm(p.amount), 'n']], s.byPayment, s.byPayment.length > 1 ? ['All payments', '', rm(s.payTotal)] : null)),
+      make('p', '', `Items add up to ${rm(s.itemTotal)} before rounding.`)
+    );
+    $('preview').textContent = r.text.split('\r\n').slice(0, 40).join('\n');
   }
 
   $('dl').addEventListener('click', async () => {
     if (!current) return;
     if (downloads) {
-      try { await downloads.save({ filename: outName(), data: current.text }); showMsg('Saved ' + outName()); }
-      catch (e) { showMsg(e && e.code === 'declined' ? 'Download cancelled.' : 'Download is not available here — use “Copy contents” instead.', true); }
+      try { await downloads.save({ filename: outName(), data: current.text }); saveMsg('Saved ' + outName()); }
+      catch (e) { saveMsg(e && e.code === 'declined' ? 'Download cancelled.' : 'Download is not available here. Use “Copy contents” instead.', true); }
       return;
     }
     if (standalone) {
       const url = URL.createObjectURL(new Blob([current.text], { type: 'text/csv' }));
       const a = document.createElement('a'); a.href = url; a.download = outName();
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
-      showMsg('Downloaded ' + outName());
+      saveMsg('Downloaded ' + outName());
       return;
     }
-    showMsg(`Download is not available in this view. Click “Copy contents”, paste into Notepad and save it as ${outName()}.`, true);
+    saveMsg(`Download is not available in this view. Click “Copy contents”, paste into Notepad and save it as ${outName()}.`, true);
   });
 
   $('copy').addEventListener('click', async () => {
     if (!current) return;
-    try { await navigator.clipboard.writeText(current.text); showMsg(`Copied. Paste into Notepad and save as ${outName()} (Save as type: All files).`); }
-    catch (e) { showMsg('Copy was blocked by the browser. Open the preview, select all and copy.', true); }
+    try { await navigator.clipboard.writeText(current.text); saveMsg(`Copied. Paste into Notepad and save it as ${outName()}, with “Save as type” set to All files.`); }
+    catch (e) { saveMsg('Copy was blocked by the browser. Use “Download file” instead.', true); }
   });
 
   const drop = $('drop');
@@ -808,7 +757,7 @@ function makeEngine(XLSX, SC, post) {
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => handle([...e.dataTransfer.files]));
-  drawSlots();
+  drawDrop(false);
 }
 </script>
 </body>

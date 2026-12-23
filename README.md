@@ -8,7 +8,7 @@ Converts the portal's three **Tally Flat File** exports into one pipe-delimited 
 
 1. Export the **Tally Flat File Master** from the portal (one file with bills, items and payments for every outlet). The three separate Tally Flat Files still work too.
 2. Open the link above and drop the file in. With separate files, drop them all at once, in any order — the page works out which is which.
-3. Watch the progress bar, then check that the totals match. The file name is filled in from the sales date (`YYYYMMDD_SalesData`, e.g. `20261216_SalesData`; for several days the date range, e.g. `20261201-20261216_SalesData`) in the box above the button — change it there if needed (`.csv` is added automatically) — then click **Download file**.
+3. When it finishes, check that the totals match. The file name is filled in from the sales date (`YYYYMMDD_SalesData`, e.g. `20261216_SalesData`; for several days the date range, e.g. `20261201-20261216_SalesData`) in the box beside the button. Change it there if needed (`.csv` is added automatically), then click **Download file**.
 
 Everything runs in the browser: the sales files are never uploaded anywhere.
 
@@ -55,7 +55,7 @@ Every payment method in the system is grouped under one name. The grouped name i
 | Other( Training ) | `Training` |
 | Point | `Point` |
 
-A payment method that is not on this list is written unchanged and **highlighted** on the page (red row tagged *not in list*, plus a warning) so it can be added. A bill with an amount but no payment method is written as `Other` and flagged.
+A payment method that is not on this list is written unchanged and listed on the page under "payment type that isn't on the list yet", with its amount, so it can be added. A bill with an amount but no payment method is written as `Other` and flagged.
 
 ## Notes
 
